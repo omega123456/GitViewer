@@ -1,5 +1,4 @@
-### Fixes
-- Fetch now removes remote-tracking branches that were deleted on the remote, so the branch list no longer shows them.
-- Closing the branch picker resets its filter, so it opens unfiltered the next time.
+### Improvements
+- Create buttons show a spinner and a "Creating..." label while a branch or worktree is being created.
 
 See release assets for the platform installers and updater packages.
