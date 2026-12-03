@@ -177,7 +177,10 @@ function useBranchState(repo: string) {
 }
 type BranchState = ReturnType<typeof useBranchState>;
 function useBranchControls(state: BranchState) {
-  const close = () => state.setOpen(false);
+  const close = () => {
+    state.setOpen(false);
+    state.setFilter('');
+  };
   return {
     close: close,
     openList: () => state.setOpen(true),

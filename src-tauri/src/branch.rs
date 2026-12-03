@@ -310,7 +310,7 @@ fn require_branch(status: &Status) -> Result<()> {
 async fn fetch<F: Fn(&str)>(repo: &Repo, status: &Status, progress: &F) -> Result<Option<u32>> {
     let tracked = status.upstream.as_deref();
     let before = tip(repo, tracked).await;
-    git::stream(&repo.root, &["fetch", "--all", "--progress"], progress)
+    git::stream(&repo.root, &["fetch", "--all", "--prune", "--progress"], progress)
         .await?
         .accept(&[git::EXIT_SUCCESS])?;
     moved(repo, tracked, before).await

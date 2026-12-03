@@ -75,6 +75,8 @@ it('filters branch groups, deletes a branch, and switches branches', async () =>
     command: 'branch_switch',
     args: { repo: repository.id, name: 'feature' },
   });
+  await runAction('branches');
+  expect(await screen.findByLabelText('Filter branches')).toHaveValue('');
 });
 
 it('validates new branch names and creates from another reference without switching', async () => {
@@ -276,7 +278,7 @@ it('respects prune cancellation, empty results, network failure, and hides Prune
   await screen.findByLabelText('Commit message');
   await runAction('branches');
   dialog.approved = false;
-  await user.click(screen.getByRole('button', { name: 'Prune' }));
+  await user.click(await screen.findByRole('button', { name: 'Prune' }));
   expect(await screen.findByText('Prune cancelled')).toBeVisible();
   expect(screen.getByText('Kept 1 local branch.')).toBeVisible();
   expect(count('branch_prune')).toBe(0);

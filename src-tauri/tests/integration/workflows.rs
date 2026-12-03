@@ -1606,6 +1606,36 @@ async fn prune_deletes_merged_branches_without_a_remote_branch() {
     assert_eq!(names, ["held", "live", "main", "unmerged"]);
 }
 #[tokio::test]
+async fn fetch_drops_remote_branches_deleted_on_the_remote_and_keeps_local_branches() {
+    let fixture = setup_prune_fixture().await;
+    let repo = &fixture.repo;
+    branch::sync(repo, SyncAction::Fetch, silent())
+        .await
+        .unwrap();
+    let branches = branch::list(repo).await.unwrap();
+    let remote: Vec<&str> = branches
+        .iter()
+        .filter(|branch| branch.remote)
+        .map(|branch| branch.name.as_str())
+        .collect();
+    assert_eq!(remote, ["origin/live", "origin/main"]);
+    let gone: Vec<&str> = branches
+        .iter()
+        .filter(|branch| branch.gone)
+        .map(|branch| branch.name.as_str())
+        .collect();
+    assert_eq!(gone, ["held", "merged", "unmerged"]);
+    let local: Vec<&str> = branches
+        .iter()
+        .filter(|branch| !branch.remote)
+        .map(|branch| branch.name.as_str())
+        .collect();
+    assert_eq!(
+        local,
+        ["held", "live", "local-only", "main", "merged", "unmerged"]
+    );
+}
+#[tokio::test]
 async fn remote_checkout_creates_tracking_branches_and_never_detaches() {
     let (dir, repo) = fixture().await;
     base(&repo).await;
