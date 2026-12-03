@@ -55,6 +55,7 @@ const describers: Partial<Record<keyof Commands, Describer>> = {
   merge_abort: () => 'Aborting merge…',
   worktree_apply: (args) =>
     args.smart ? 'Stashing and applying…' : 'Applying to main…',
+  worktree_add: () => 'Creating worktree…',
   worktree_unapply: () => 'Undoing apply…',
   worktree_remove: (args) =>
     `Deleting worktree ${folderName(String(args.worktree))}…`,

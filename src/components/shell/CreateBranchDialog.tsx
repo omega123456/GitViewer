@@ -5,6 +5,7 @@ import { checkout } from '../../lib/checkout';
 import { createThenSwitch, type CreateMode } from '../../lib/create';
 import { baseOrHead, branchRefs, nameProblem } from '../../lib/branch-name';
 import type { Branch } from '../../lib/types';
+import { runs, useCurrentActivity } from '../../stores/activity';
 import { Modal } from '../shared/Modal';
 import { BaseBranchSelect, BranchNameField, CreateFooter } from './BranchForm';
 
@@ -59,13 +60,14 @@ function useCreateBranch({
     chosenBase: chosenBase,
     problem: problem,
     blocked: blocked,
+    busy: runs(useCurrentActivity(repo), 'branch_create'),
     submit: submit,
   };
 }
 export function CreateBranchDialog(props: CreateBranchProps) {
   const { form } = props;
   const { creating, name } = form.form;
-  const { mode, setMode, refs, chosenBase, problem, blocked, submit } =
+  const { mode, setMode, refs, chosenBase, problem, blocked, busy, submit } =
     useCreateBranch(props);
   const setCreating = (next: boolean) => form.update({ creating: next });
   return (
@@ -79,6 +81,7 @@ export function CreateBranchDialog(props: CreateBranchProps) {
           form="new-branch-form"
           mode={mode}
           disabled={blocked}
+          busy={busy}
           optionsLabel="Create options"
           onMode={setMode}
           onCancel={() => setCreating(false)}

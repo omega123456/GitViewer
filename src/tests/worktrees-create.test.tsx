@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
-import { calls, dialog } from './harness';
+import { calls, dialog, mockCommand } from './harness';
 import { runAction } from './workbench';
 import {
   MAIN,
@@ -145,4 +145,38 @@ it('creates worktrees on a new or an existing branch without switching', async (
       base: 'main',
     },
   });
+});
+
+function mockPendingWorktreeAdd() {
+  let finish = () => {};
+  mockCommand(
+    'worktree_add',
+    ({ path }) =>
+      new Promise<string>((resolve) => {
+        finish = () => resolve(path);
+      }),
+  );
+  return () => finish();
+}
+
+it('shows that a worktree is being created while its hooks run', async () => {
+  setupWorktreeActions();
+  const finish = mockPendingWorktreeAdd();
+  await openProject();
+  const user = userEvent.setup();
+  await runAction('new-worktree', MAIN);
+  const form = await screen.findByRole('dialog', { name: 'New worktree' });
+  const create = within(form).getByRole('button', { name: 'Create & switch' });
+  await waitFor(() => expect(create).toBeEnabled());
+  await user.click(create);
+  const creating = await within(form).findByRole('button', {
+    name: 'Creating…',
+  });
+  expect(creating).toHaveAttribute('aria-busy', 'true');
+  expect(creating).toBeDisabled();
+  expect(screen.getByText('Creating worktree…')).toBeVisible();
+  await act(async () => finish());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'New worktree' })).toBeNull(),
+  );
 });

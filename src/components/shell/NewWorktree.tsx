@@ -6,6 +6,7 @@ import { createThenSwitch, type CreateMode } from '../../lib/create';
 import { perform, useBackend } from '../../lib/query';
 import { switchWorktree } from '../../lib/repository';
 import type { WorktreeMode, WorktreeTarget } from '../../lib/types';
+import { runs, useCurrentActivity } from '../../stores/activity';
 import type { Tab } from '../../stores/tabs';
 import { Button } from '../shared/Button';
 import { Modal } from '../shared/Modal';
@@ -127,6 +128,7 @@ function useNewWorktree(props: NewWorktreeProps) {
     taken: taken,
     problem: problem,
     blocked: props.disabled || !folder || taken || incomplete,
+    busy: runs(useCurrentActivity(props.repo), 'worktree_add'),
     tracked: trackedName(located.refs.remote, existing),
     close: close,
   };
@@ -278,6 +280,7 @@ export function NewWorktree(props: NewWorktreeProps) {
           form="new-worktree-form"
           mode={state.createMode}
           disabled={state.blocked}
+          busy={state.busy}
           optionsLabel="Create worktree options"
           onMode={state.setCreateMode}
           onCancel={state.close}

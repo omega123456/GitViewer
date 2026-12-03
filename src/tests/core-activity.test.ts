@@ -215,6 +215,7 @@ it('labels every tracked command in plain words', () => {
   expect(activityLabel('worktree_apply', { smart: true })).toBe(
     'Stashing and applying…',
   );
+  expect(activityLabel('worktree_add', {})).toBe('Creating worktree…');
   expect(activityLabel('worktree_unapply', {})).toBe('Undoing apply…');
   expect(activityLabel('worktree_remove', { worktree: '/wt/spike' })).toBe(
     'Deleting worktree spike…',

@@ -87,6 +87,7 @@ export function CreateFooter({
   form,
   mode,
   disabled,
+  busy,
   optionsLabel,
   onMode,
   onCancel,
@@ -94,6 +95,7 @@ export function CreateFooter({
   form: string;
   mode: CreateMode;
   disabled: boolean;
+  busy: boolean;
   optionsLabel: string;
   onMode: (mode: CreateMode) => void;
   onCancel: () => void;
@@ -104,6 +106,7 @@ export function CreateFooter({
         form={form}
         mode={mode}
         disabled={disabled}
+        busy={busy}
         optionsLabel={optionsLabel}
         onMode={onMode}
       />

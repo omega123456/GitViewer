@@ -2,7 +2,7 @@ import './renders';
 import '@testing-library/jest-dom/vitest';
 import './harness';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { client } from '../lib/query';
 import { useTabs } from '../stores/tabs';
 import { useActivity } from '../stores/activity';
@@ -22,6 +22,7 @@ import { useGenerate } from '../stores/generate';
 import { useSystemTheme } from '../stores/theme';
 import { useUpdate } from '../stores/update';
 import { resetHarness } from './harness';
+import { elementWaitTimeout } from './timeouts';
 import { renders } from './renders';
 import { terminate } from '../lib/highlight';
 import {
@@ -269,6 +270,8 @@ vi.stubGlobal('matchMedia', () => ({
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
 }));
+
+configure({ asyncUtilTimeout: elementWaitTimeout });
 
 beforeEach(() => {
   workerGeneration += 1;
