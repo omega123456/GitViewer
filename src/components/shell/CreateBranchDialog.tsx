@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { FormState } from '../../lib/form-state';
+import { useHeldWhileSubmitting, type FormState } from '../../lib/form-state';
 import { perform } from '../../lib/query';
 import { checkout } from '../../lib/checkout';
 import { createThenSwitch, type CreateMode } from '../../lib/create';
@@ -35,12 +35,12 @@ function useCreateBranch({
   const { name, base } = form.form;
   const refs = branchRefs(branches);
   const chosenBase = baseOrHead(base, refs.head);
-  const problem = name ? nameProblem(name, branches) : null;
+  const liveProblem = name ? nameProblem(name, branches) : null;
+  const held = useHeldWhileSubmitting({ problem: liveProblem });
+  const { problem } = held.checks;
   const blocked = disabled || !name || Boolean(problem);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (blocked) return;
-    await createThenSwitch({
+  const create = () =>
+    createThenSwitch({
       mode: mode,
       create: () =>
         perform('branch_create', {
@@ -52,6 +52,10 @@ function useCreateBranch({
       finish: form.reset,
       switchTo: () => checkout(repo, name),
     });
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (blocked) return;
+    await held.submitHolding(create);
   };
   return {
     mode: mode,

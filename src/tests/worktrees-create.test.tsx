@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
-import { calls, dialog, mockCommand } from './harness';
-import { runAction } from './workbench';
+import { branchFixture } from './fixtures';
+import { calls, dialog, emit, mockCommand } from './harness';
+import { branches, runAction, waitForQueriesIdle } from './workbench';
 import {
   MAIN,
   activeTab,
@@ -175,6 +176,46 @@ it('shows that a worktree is being created while its hooks run', async () => {
   expect(creating).toHaveAttribute('aria-busy', 'true');
   expect(creating).toBeDisabled();
   expect(screen.getByText('Creating worktree…')).toBeVisible();
+  await act(async () => finish());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'New worktree' })).toBeNull(),
+  );
+});
+
+function mockBranchAndFolderAlreadyCreated() {
+  mockCommand('branches', () => [
+    { ...branches[0], worktree: MAIN },
+    branchFixture('feature/x'),
+  ]);
+  mockCommand('worktree_target', ({ ref }) => ({
+    path: '/wt/fixture-feature-x-2',
+    free: true,
+    label: ref,
+  }));
+}
+
+it('keeps the branch name and folder valid while the new worktree is still being created', async () => {
+  setupWorktreeActions();
+  const finish = mockPendingWorktreeAdd();
+  await openProject();
+  const user = userEvent.setup();
+  await runAction('new-worktree', MAIN);
+  const form = await screen.findByRole('dialog', { name: 'New worktree' });
+  await user.click(within(form).getByRole('radio', { name: 'new branch' }));
+  await user.type(within(form).getByLabelText('Branch name'), 'feature/x');
+  const folder = within(form).getByLabelText('Folder');
+  await waitFor(() => expect(folder).toHaveValue('/wt/fixture-feature-x'));
+  await user.click(
+    within(form).getByRole('button', { name: 'Create & switch' }),
+  );
+  await within(form).findByRole('button', { name: 'Creating…' });
+  mockBranchAndFolderAlreadyCreated();
+  act(() => emit('repo://head-changed', { repo: MAIN }));
+  await waitForQueriesIdle();
+  expect(
+    within(form).queryByText('A branch named “feature/x” already exists.'),
+  ).toBeNull();
+  expect(folder).toHaveValue('/wt/fixture-feature-x');
   await act(async () => finish());
   await waitFor(() =>
     expect(screen.queryByRole('dialog', { name: 'New worktree' })).toBeNull(),

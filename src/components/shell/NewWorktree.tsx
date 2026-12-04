@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useFormState } from '../../lib/form-state';
+import { useFormState, useHeldWhileSubmitting } from '../../lib/form-state';
 import { open as choose } from '@tauri-apps/plugin-dialog';
 import { baseOrHead, branchRefs, nameProblem } from '../../lib/branch-name';
 import { createThenSwitch, type CreateMode } from '../../lib/create';
@@ -111,8 +111,13 @@ function useNewWorktree(props: NewWorktreeProps) {
   const located = useWorktreeTarget(props, form);
   const { mode, target, branches } = located;
   const { name, existing, custom } = form;
-  const { folder, taken } = folderChoice(custom, target);
-  const problem = mode === 'new' && name ? nameProblem(name, branches) : null;
+  const liveProblem =
+    mode === 'new' && name ? nameProblem(name, branches) : null;
+  const held = useHeldWhileSubmitting({
+    ...folderChoice(custom, target),
+    problem: liveProblem,
+  });
+  const { folder, taken, problem } = held.checks;
   const incomplete = missingChoice({ mode, name, existing, problem });
   const close = () => {
     props.onOpenChange(false);
@@ -131,6 +136,7 @@ function useNewWorktree(props: NewWorktreeProps) {
     busy: runs(useCurrentActivity(props.repo), 'worktree_add'),
     tracked: trackedName(located.refs.remote, existing),
     close: close,
+    submitHolding: held.submitHolding,
   };
 }
 type WorktreeState = ReturnType<typeof useNewWorktree>;
@@ -293,7 +299,7 @@ export function NewWorktree(props: NewWorktreeProps) {
         onSubmit={async (event) => {
           event.preventDefault();
           if (state.blocked) return;
-          await submitWorktree(props, state);
+          await state.submitHolding(() => submitWorktree(props, state));
         }}
       >
         <Choice
