@@ -4,22 +4,27 @@ import { expect, it, vi } from 'vitest';
 import { useTabs } from '../stores/tabs';
 import { useLayout } from '../stores/layout';
 import { selectionOf } from '../stores/selection';
-import { fuzzyFilter } from '../lib/fuzzy';
-import { calls, dialog, mockCommand } from './harness';
+import {
+  calls,
+  callsFor,
+  dialog,
+  mockCommand,
+  mockFileSearch,
+} from './harness';
 import { repository } from './fixtures';
 import { assertElement, mountApp, runAction, setup } from './workbench';
-
-vi.mock('../lib/fuzzy', { spy: true });
 
 const OVERFLOW_SCROLL_WIDTH = 100;
 const SIDEBAR_DRAG_X = 500;
 const FILES_DRAG_Y = 300;
 const MESSAGE_RESIZED_HEIGHT = 170;
 const MESSAGE_DRAG_Y = 400;
+const FILE_ROW_LIMIT = 50;
+const TYPED_QUERY = 'c/app';
 
 async function openFilePalette() {
   setup();
-  mockCommand('files', ({ ignored }) =>
+  mockFileSearch((ignored) =>
     ignored
       ? ['README.md', 'src/app.ts', 'new.txt', 'dist/bundle.js']
       : ['README.md', 'src/app.ts', 'new.txt'],
@@ -76,7 +81,9 @@ it('finds files with F2, toggles ignored files, and shows overflow titles', asyn
   ).not.toBeInTheDocument();
   await user.type(input, 'missing');
   expect(
-    within(palette).getByText('Include ignored files to widen the search'),
+    await within(palette).findByText(
+      'Include ignored files to widen the search',
+    ),
   ).toBeVisible();
   await user.clear(input);
   await user.click(within(palette).getByLabelText('Include ignored files'));
@@ -84,7 +91,9 @@ it('finds files with F2, toggles ignored files, and shows overflow titles', asyn
     await within(palette).findByRole('button', { name: /bundle\.js/ }),
   ).toBeVisible();
   await user.type(input, 'missing');
-  expect(within(palette).getByText('No file matches “missing”')).toBeVisible();
+  expect(
+    await within(palette).findByText('No file matches “missing”'),
+  ).toBeVisible();
   expect(
     within(palette).queryByText('Include ignored files to widen the search'),
   ).not.toBeInTheDocument();
@@ -94,17 +103,26 @@ it('filters files with F2 and opens the chosen one in the diff view', async () =
   const user = userEvent.setup();
   const { palette, input } = await openFilePalette();
   await within(palette).findByRole('button', { name: /README\.md/ });
-  await user.type(input, 'sapt');
-  expect(within(palette).getAllByRole('button', { name: /\./ })).toHaveLength(
-    1,
+  await user.type(input, TYPED_QUERY);
+  await waitFor(() =>
+    expect(within(palette).getAllByRole('button', { name: /\./ })).toHaveLength(
+      1,
+    ),
   );
   const marks = [...palette.querySelectorAll('mark')];
-  expect(marks.map((mark) => mark.textContent)).toEqual(['ap', 't', 's']);
-  const scored = vi.mocked(fuzzyFilter).mock.calls.length;
+  expect(marks.map((mark) => mark.textContent)).toEqual(['app', 'c']);
+  const searches = callsFor('files_search');
+  expect(searches.length).toBeLessThan(TYPED_QUERY.length);
+  expect(searches.at(-1)).toEqual({
+    repo: repository.id,
+    query: TYPED_QUERY,
+    ignored: false,
+    limit: FILE_ROW_LIMIT,
+  });
   fireEvent.keyDown(input, { key: 'ArrowDown' });
   fireEvent.keyDown(input, { key: 'ArrowUp' });
   fireEvent.mouseEnter(within(palette).getByRole('button', { name: /app/ }));
-  expect(fuzzyFilter).toHaveBeenCalledTimes(scored);
+  expect(callsFor('files_search')).toHaveLength(searches.length);
   fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() =>
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
@@ -118,7 +136,7 @@ it('filters files with F2 and opens the chosen one in the diff view', async () =
 
 it('navigates commands in the palette and switches back to files preserving ignored state', async () => {
   setup();
-  mockCommand('files', () => ['README.md', 'src/app.ts']);
+  mockFileSearch(() => ['README.md', 'src/app.ts']);
   const user = userEvent.setup();
   mountApp();
   await screen.findByLabelText('Commit message');

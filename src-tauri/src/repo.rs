@@ -36,6 +36,7 @@ pub struct Repo {
     pub watchers: std::sync::Mutex<Vec<crate::watch::Watcher>>,
     pub directory_reads: AtomicUsize,
     pub untracked_lines: std::sync::Mutex<HashMap<String, crate::lines::CachedCount>>,
+    pub file_index: crate::search::index::FileIndex,
 }
 pub struct Reread {
     pub status: Arc<Status>,
@@ -166,6 +167,7 @@ impl Repo {
             watchers: std::sync::Mutex::new(Vec::new()),
             directory_reads: AtomicUsize::new(0),
             untracked_lines: std::sync::Mutex::new(HashMap::new()),
+            file_index: crate::search::index::FileIndex::default(),
         }
     }
     pub async fn info(&self) -> Info {
@@ -361,6 +363,7 @@ pub async fn open_watched<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<
 pub async fn refresh_announced<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<()> {
     let repo = app.state::<Registry>().get(id).await?;
     let _write = repo.writes.lock().await;
+    repo.file_index.mark_stale_all();
     let reread = repo.reread().await;
     emit_status_changed(app, id)?;
     let moved = reread.as_ref().is_ok_and(|reread| reread.moved);

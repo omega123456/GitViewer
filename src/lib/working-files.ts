@@ -1,5 +1,6 @@
 import { UNMODIFIED, UNTRACKED } from './git';
 import { stepIndex } from './list';
+import { matchesPathFilter } from './path-filter';
 import type { Entry, Selection, Source } from './types';
 export interface ChangedFile {
   path: string;
@@ -32,10 +33,9 @@ function filesOf(entry: Entry): ChangedFile[] {
   return [...staged, ...unstaged];
 }
 export function changedFiles(entries: Entry[], filter: string) {
-  const needle = filter.toLowerCase();
   return entries
     .flatMap(filesOf)
-    .filter((file) => file.path.toLowerCase().includes(needle));
+    .filter((file) => matchesPathFilter(file.path, filter));
 }
 function isCurrent(file: ChangedFile, current: Selection | undefined) {
   return file.path === current?.path && file.source === current.source;

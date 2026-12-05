@@ -5,6 +5,7 @@ import type {
   Repository,
   TreeEntry,
   Source,
+  FileSearchResult,
 } from './model/repository';
 import type {
   Opened,
@@ -64,7 +65,10 @@ export interface Commands {
   line_stats: Command<RepoArgs, LineStats>;
   refresh: Command<RepoArgs, null>;
   tree: Command<FileArgs, TreeEntry[]>;
-  files: Command<RepoArgs & { ignored: boolean }, string[]>;
+  files_search: Command<
+    RepoArgs & { query: string; ignored: boolean; limit?: number },
+    FileSearchResult
+  >;
   diff: Command<
     FileArgs & {
       source: Source;

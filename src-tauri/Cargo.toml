@@ -2,7 +2,7 @@
 name = "gitviewer"
 version = "3.9.3"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 
 [lib]
 name = "gitviewer_lib"
@@ -43,6 +43,8 @@ tauri-plugin-updater = "2.11"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 async-openai = { version = "0.41", default-features = false, features = ["byot", "chat-completion", "model", "rustls"] }
 keyring = { version = "3", features = ["apple-native", "windows-native"] }
+frizbee = "0.13"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

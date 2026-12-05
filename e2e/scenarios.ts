@@ -41,6 +41,7 @@ import {
   type WorktreeEntry,
 } from './scenario-data';
 import {
+  FILE_SEARCHES,
   STATIC_COMMANDS,
   STATIC_PLUGINS,
   TAURI_ERRORS,
@@ -66,6 +67,7 @@ export interface MockBundle {
   staticPlugins: Record<string, unknown>;
   treeRoot: typeof TREE_ROOT;
   treeChildren: typeof TREE_CHILDREN;
+  fileSearches: typeof FILE_SEARCHES;
   metadata: typeof TAURI_METADATA;
   errors: typeof TAURI_ERRORS;
   contextLineTemplate: typeof CONTEXT_LINE_TEMPLATE;
@@ -344,6 +346,7 @@ export function buildMockBundle(): MockBundle {
     staticPlugins: STATIC_PLUGINS,
     treeRoot: TREE_ROOT,
     treeChildren: TREE_CHILDREN,
+    fileSearches: FILE_SEARCHES,
     metadata: TAURI_METADATA,
     errors: TAURI_ERRORS,
     contextLineTemplate: CONTEXT_LINE_TEMPLATE,

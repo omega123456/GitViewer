@@ -10,6 +10,7 @@ import type {
 } from '../../lib/types';
 import type { Group } from '../../stores/selection';
 import { UNTRACKED, UNMODIFIED } from '../../lib/git';
+import { matchesPathFilter } from '../../lib/path-filter';
 import { addedInk, removedInk } from '../shared/styles';
 export const treeRoot = '\0';
 export function statusLetter(status: string) {
@@ -40,10 +41,8 @@ export function inSection(entry: Entry, section: Section) {
     : entry.worktree !== UNMODIFIED;
 }
 export function groupEntries(status: Status, group: Section, filter: string) {
-  const needle = filter.toLowerCase();
   return status.entries.filter(
-    (entry) =>
-      entry.path.toLowerCase().includes(needle) && inSection(entry, group),
+    (entry) => matchesPathFilter(entry.path, filter) && inSection(entry, group),
   );
 }
 export interface Node extends TreeEntry {
@@ -63,10 +62,9 @@ export function changeNodes(entries: Entry[], source: Section, filter: string) {
     paths: [],
     partial: false,
   };
-  const needle = filter.toLowerCase();
   const selected = entries
     .filter((entry) => inSection(entry, source))
-    .filter((entry) => entry.path.toLowerCase().includes(needle));
+    .filter((entry) => matchesPathFilter(entry.path, filter));
   for (const entry of selected) addEntry(map, entry, source);
   compactChains(map, treeRoot);
   return map;

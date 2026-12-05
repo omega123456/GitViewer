@@ -21,6 +21,7 @@ import { clickable, focus, selectedRow } from '../shared/styles';
 import { State } from '../states/State';
 import { treeRowHeight } from './geometry';
 import { sourceFor, treeRoot } from './nodes';
+import { matchesNameFilter } from '../../lib/path-filter';
 import { openEntry, useRevealInTree } from './reveal';
 import { StatusBadge } from './StatusBadge';
 import {
@@ -54,7 +55,7 @@ function relistVisible(tree: TreeInstance<TreeEntry>) {
   for (const item of visible) void item.invalidateChildrenIds(true);
 }
 function matchesFilter(item: ItemInstance<TreeEntry>, filter: string) {
-  const named = item.getItemName().toLowerCase().includes(filter.toLowerCase());
+  const named = matchesNameFilter(item.getItemName(), filter);
   return !filter || named || item.isFolder();
 }
 interface TreeLoader {

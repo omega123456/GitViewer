@@ -9,6 +9,7 @@ import {
   perform,
   queryKey,
   useBackend,
+  useFileSearch,
   useSeededBackend,
 } from '../lib/query';
 import { describe as describeFailure, overwrittenPaths } from '../lib/failure';
@@ -28,6 +29,7 @@ import { commit } from './workbench';
 
 const SEEDED_TIMESTAMP = 42;
 const THREE_PAGES = 3;
+const SUPERSEDED_THEN_ANSWERED = 2;
 
 const NEXT_CURSOR: Record<string, string | null> = {
   '': 'one',
@@ -286,7 +288,7 @@ it('reloads only the first history page on a head change and keeps the list mean
 
 it('refreshes only file listings when ignored files change', async () => {
   const listings = [
-    queryKey('files', { repo: 'one', ignored: true }),
+    queryKey('files_search', { repo: 'one', query: '', ignored: true }),
     queryKey('tree', { repo: 'one', path: '' }),
   ];
   const others = [
@@ -346,4 +348,25 @@ it('starts a backend read from initial data without fetching', () => {
   expect(result.current.data).toBe(status);
   expect(result.current.dataUpdatedAt).toBe(SEEDED_TIMESTAMP);
   expect(calls).toHaveLength(0);
+});
+
+it('retries a file search only when a newer search superseded it', async () => {
+  let attempts = 0;
+  mockCommand('files_search', ({ query }) => {
+    attempts += 1;
+    if (query === 'broken') throw { category: 'refused', message: 'No index' };
+    if (attempts === 1)
+      throw { category: 'superseded', message: 'A newer search replaced it' };
+    return { matches: [{ path: 'a.ts', positions: [0] }], total: 1 };
+  });
+  const args = { repo: 'search', query: 'a', ignored: false };
+  const { result, rerender } = renderHook(
+    ({ query }) => useFileSearch({ ...args, query: query }, true),
+    { wrapper: queryWrapper, initialProps: { query: 'a' } },
+  );
+  await waitFor(() => expect(result.current.data?.total).toBe(1));
+  expect(attempts).toBe(SUPERSEDED_THEN_ANSWERED);
+  rerender({ query: 'broken' });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(attempts).toBe(SUPERSEDED_THEN_ANSWERED + 1);
 });

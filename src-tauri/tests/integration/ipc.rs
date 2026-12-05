@@ -145,7 +145,7 @@ async fn repository_read_commands_and_diff_stack_are_wired() {
         "status",
         "refresh",
         "tree",
-        "files",
+        "files_search",
         "branches",
         "default_branch",
         "history",
@@ -166,6 +166,15 @@ async fn repository_read_commands_and_diff_stack_are_wired() {
     )
     .await;
     assert_commit_and_file_read_commands(&opened).await;
+    let found = call(
+        &opened.app,
+        "files_search",
+        json!({"repo":id,"query":"file","ignored":false,"limit":1}),
+    )
+    .await;
+    assert_eq!(found["total"], json!(1));
+    assert_eq!(found["matches"][0]["path"], json!("file.txt"));
+    assert_eq!(found["matches"][0]["positions"], json!([0, 1, 2, 3]));
 }
 
 #[tokio::test]

@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   QueryClient,
   useQueries,
   useQuery,
@@ -52,6 +53,26 @@ export function useBackend<K extends keyof Commands>(
 ) {
   return useSeededBackend(command, args, { enabled: enabled });
 }
+const SEARCH_CACHE_MS = 30_000;
+const SUPERSEDED = 'superseded';
+const RETRY_AT_ONCE = 0;
+function isSuperseded(error: unknown) {
+  return normalizeError(error).category === SUPERSEDED;
+}
+export function useFileSearch(
+  args: Commands['files_search']['args'],
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: queryKey('files_search', args),
+    queryFn: () => invoke('files_search', args),
+    enabled: enabled,
+    placeholderData: keepPreviousData,
+    gcTime: SEARCH_CACHE_MS,
+    retry: (_failures, error) => isSuperseded(error),
+    retryDelay: RETRY_AT_ONCE,
+  });
+}
 export function useBackendField<K extends keyof Commands, Field>(
   command: K,
   args: Commands[K]['args'],
@@ -89,7 +110,7 @@ export function useStatuses(repos: string[]) {
   });
 }
 const immutable = ['commit', 'stash', 'compare'];
-const listings = ['files', 'tree'];
+const listings = ['files_search', 'tree'];
 const references = [
   'history',
   'commit_files',

@@ -46,6 +46,14 @@ export interface Repository {
   project: string;
   status: Status;
 }
+export interface FileMatch {
+  path: string;
+  positions: number[];
+}
+export interface FileSearchResult {
+  matches: FileMatch[];
+  total: number;
+}
 export interface TreeEntry {
   path: string;
   name: string;

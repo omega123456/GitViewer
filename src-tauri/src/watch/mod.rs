@@ -206,12 +206,27 @@ fn watch_metadata(repo: &Repository, watcher: &mut Watcher, references: &Path) -
     Ok(())
 }
 
+fn forget_file_listing(owner: &Weak<Repo>, change: Change) {
+    let Some(repo) = owner.upgrade() else {
+        return;
+    };
+    if change == Change::Files {
+        repo.file_index.mark_stale_ignored();
+        return;
+    }
+    repo.file_index.mark_stale_all();
+}
+
 pub fn start(repo: &Repository, changed: impl Fn(Change) + Send + Sync + 'static) -> Result<()> {
     let mut watchers = lock_recovering(&repo.watchers);
     if !watchers.is_empty() {
         return Ok(());
     }
-    let notify: Notifier = Arc::new(changed);
+    let owner = Arc::downgrade(repo);
+    let notify: Notifier = Arc::new(move |change| {
+        forget_file_listing(&owner, change);
+        changed(change);
+    });
     let working = WorkingTree {
         root: repo.root.clone(),
         stale: repo.stale.clone(),

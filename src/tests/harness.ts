@@ -2,7 +2,13 @@ import { vi } from 'vitest';
 import type { Commands, Events } from '../lib/types';
 import { useActivity } from '../stores/activity';
 import { useErrors } from '../stores/errors';
-import { envMock, generated, update, worktreeFixture } from './fixtures';
+import {
+  envMock,
+  fileSearchResult,
+  generated,
+  update,
+  worktreeFixture,
+} from './fixtures';
 
 type CommandHandlers = {
   [K in keyof Commands]?: (
@@ -58,6 +64,12 @@ export function count(command: keyof Commands) {
 
 export function clearCalls() {
   calls.length = 0;
+}
+
+export function mockFileSearch(listing: (ignored: boolean) => string[]) {
+  mockCommand('files_search', ({ query, ignored }) =>
+    fileSearchResult(listing(ignored), query),
+  );
 }
 
 export function emptyRepoMocks() {

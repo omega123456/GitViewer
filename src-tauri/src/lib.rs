@@ -29,6 +29,7 @@ pub mod lock;
 pub mod logging;
 pub mod media;
 pub mod repo;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod stash;

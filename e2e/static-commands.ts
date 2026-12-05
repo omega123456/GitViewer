@@ -8,6 +8,7 @@ import {
   PRIMARY_UNSTAGED_ADDITIONS,
   PRIMARY_UNSTAGED_DELETIONS,
 } from './scenario-data';
+import { fileSearchResult } from '../src/tests/fixtures';
 
 const WORKTREE_AHEAD_COUNT = 2;
 const WORKTREE_APPLY_FILES = 6;
@@ -39,6 +40,24 @@ export const TREE_CHILDREN = [
     status: 'M',
   },
 ];
+
+const REPOSITORY_FILES = [
+  'src/app.ts',
+  'src/index.css',
+  'src-tauri/Cargo.toml',
+  'src/components/shell/CommandPalette.tsx',
+  'package.json',
+  'README.md',
+  'public/logo.png',
+];
+const PALETTE_QUERIES = ['', 's'];
+
+export const FILE_SEARCHES = Object.fromEntries(
+  PALETTE_QUERIES.map((query) => [
+    query,
+    fileSearchResult(REPOSITORY_FILES, query),
+  ]),
+);
 
 export const TAURI_METADATA = {
   currentWindow: { label: 'main' },
@@ -98,15 +117,6 @@ export const STATIC_COMMANDS: Record<string, unknown> = {
     files: WORKTREE_APPLY_FILES,
     conflicts: WORKTREE_APPLY_CONFLICTS,
   },
-  files: [
-    'README.md',
-    'package.json',
-    'public/logo.png',
-    'src/app.ts',
-    'src/index.css',
-    'src/components/shell/CommandPalette.tsx',
-    'src-tauri/Cargo.toml',
-  ],
   commit_detail: {
     hash: HASH_A,
     author: 'Fixture Author',

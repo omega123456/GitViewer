@@ -10,6 +10,7 @@ use crate::{
     error::{Error, Result},
     git, history, lifecycle, lines, logging,
     repo::{self, Registry, Repository},
+    search::{self, FileSearch},
     session, settings,
     stash::{self, ApplyOptions},
     status::Status,
@@ -36,6 +37,18 @@ fn number(args: &Value, key: &str) -> u64 {
 }
 fn index(args: &Value, key: &str) -> usize {
     usize::try_from(number(args, key)).unwrap_or(usize::MAX)
+}
+fn optional_index(args: &Value, key: &str) -> Option<usize> {
+    args.get(key)
+        .and_then(Value::as_u64)
+        .map(|_| index(args, key))
+}
+fn file_search(args: &Value) -> FileSearch<'_> {
+    FileSearch {
+        query: optional(args, "query"),
+        ignored: flag(args, "ignored"),
+        limit: optional_index(args, "limit"),
+    }
 }
 fn context_lines(args: &Value) -> u32 {
     args.get("context")
@@ -158,9 +171,16 @@ pub async fn execute<R: Runtime>(
 ) -> Result<Box<RawValue>> {
     let result = dispatch(app, command.clone(), args).await;
     if let Err(error) = &result {
-        tracing::warn!(command, category = error.category, "IPC command failed");
+        log_failure(&command, error);
     }
     result
+}
+fn log_failure(command: &str, error: &Error) {
+    if error.category == search::SUPERSEDED {
+        tracing::debug!(command, "IPC command superseded by a newer call");
+        return;
+    }
+    tracing::warn!(command, category = error.category, "IPC command failed");
 }
 pub async fn dispatch<R: Runtime>(
     app: AppHandle<R>,
@@ -287,6 +307,7 @@ async fn finish_mutation<R: Runtime>(
     outcome: Result<Box<RawValue>>,
 ) -> Result<Box<RawValue>> {
     let StartedMutation { mutation, previous } = started;
+    call.repo.file_index.mark_stale_all();
     let refreshed = call.repo.refresh().await;
     let head_moved = refreshed
         .as_ref()
@@ -341,7 +362,7 @@ async fn working_tree_command<R: Runtime>(call: &Call<'_, R>) -> Result<Option<B
         "status" => raw(&repo.snapshot().await?),
         "line_stats" => raw(&lines::working(repo).await?),
         "tree" => raw(&tree::list(repo, path).await?),
-        "files" => raw(&tree::files(repo, flag(args, "ignored")).await?),
+        "files_search" => raw(&search::files(repo, file_search(args)).await?),
         "file_read" => raw(&edit::read(repo, path)?),
         "file_write" => raw(&edit::write(repo, path, save(args)?)?),
         "files_action" => raw(&actions::files(

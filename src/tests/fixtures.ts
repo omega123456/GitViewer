@@ -1,5 +1,7 @@
 import type {
   AiSettings,
+  FileMatch,
+  FileSearchResult,
   Branch,
   Diff,
   DiffStack,
@@ -253,3 +255,17 @@ export const gappedText =
   Array.from({ length: GAPPED_TOTAL_LINES }, (_unused, index) =>
     numbered(index + 1),
   ).join('\n') + '\n';
+
+function substringMatch(path: string, query: string): FileMatch[] {
+  const start = path.toLowerCase().indexOf(query.toLowerCase());
+  if (start < 0) return [];
+  const positions = [...query].map((_character, offset) => start + offset);
+  return [{ path: path, positions: positions }];
+}
+export function fileSearchResult(
+  paths: string[],
+  query: string,
+): FileSearchResult {
+  const matches = paths.flatMap((path) => substringMatch(path, query.trim()));
+  return { matches: matches, total: matches.length };
+}

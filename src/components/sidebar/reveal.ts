@@ -11,6 +11,7 @@ import {
 } from '../../stores/reveal';
 import { useSelection } from '../../stores/selection';
 import { treeRoot, type Node } from './nodes';
+import { matchesNameFilter } from '../../lib/path-filter';
 export function revisionTree({
   source,
   base,
@@ -24,8 +25,8 @@ export function revealInSidebar(repo: string, selection: Selection) {
   const tree = working ? 'files' : revisionTree(selection);
   if (working) {
     useLayout.getState().update(repo, { filesOpen: true });
-    const filter = useFilterStore.getState().text[repo]?.toLowerCase();
-    if (filter && !fileName(selection.path).toLowerCase().includes(filter))
+    const filter = useFilterStore.getState().text[repo] ?? '';
+    if (!matchesNameFilter(fileName(selection.path), filter))
       useFilterStore.getState().set(repo, '');
   }
   if (selection.source === 'stash')

@@ -1,6 +1,5 @@
 import { TextInput } from '../shared/TextInput';
 import {
-  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -14,9 +13,11 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { Eye, EyeOff, Search } from 'lucide-react';
 import { useActionRegistry } from '../../lib/actions';
-import { fuzzySearch } from '../../lib/fuzzy';
+import { useDebouncedValue } from '../../lib/debounce';
+import type { FuzzyMatch } from '../../lib/fuzzy';
 import { handleKeyByTable } from '../../lib/keyboard';
-import { useBackend, useStatuses } from '../../lib/query';
+import type { FileSearchResult } from '../../lib/types';
+import { useBackend, useFileSearch, useStatuses } from '../../lib/query';
 import { usePalette, type PaletteMode } from '../../stores/palette';
 import { recentTabs, useTabs } from '../../stores/tabs';
 import { Button } from '../shared/Button';
@@ -57,26 +58,41 @@ const modes = {
   },
 };
 const rowLimit = 50;
+const SEARCH_DEBOUNCE_MS = 40;
+const noMatches: FuzzyMatch<string>[] = [];
 type ModeCopy = (typeof modes)[PaletteMode];
 function useIgnoredPreference() {
   const preference = usePalette((state) => state.ignored);
   const settings = useBackend('settings_get', {});
   return preference ?? settings.data?.searchIgnoredFiles ?? false;
 }
+function useSearchText(query: string) {
+  const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
+  const typing = query.trim() !== '';
+  return typing ? debounced : query;
+}
+function fileMatches(result: FileSearchResult | undefined) {
+  if (!result) return noMatches;
+  return result.matches.map((match) => ({
+    item: match.path,
+    positions: new Set(match.positions),
+  }));
+}
 function useFileMatches(repo: string, query: string) {
   const open = usePalette((state) => state.open);
   const mode = usePalette((state) => state.mode);
   const ignored = useIgnoredPreference();
   const listing = open && mode === 'files';
-  const files = useBackend('files', { repo, ignored }, listing);
+  const searchText = useSearchText(query);
+  const search = useFileSearch(
+    { repo: repo, query: searchText, ignored: ignored, limit: rowLimit },
+    listing,
+  );
   const status = useBackend('status', { repo }, listing);
-  const matches = useMemo(() => {
-    if (mode !== 'files') return [];
-    return fuzzySearch(query, files.data ?? [], (path) => path).slice(
-      0,
-      rowLimit,
-    );
-  }, [mode, query, files.data]);
+  const matches = useMemo(
+    () => (mode === 'files' ? fileMatches(search.data) : noMatches),
+    [mode, search.data],
+  );
   const entries = useMemo(
     () => new Map(status.data?.entries.map((entry) => [entry.path, entry])),
     [status.data],
@@ -95,8 +111,7 @@ function useRepositoryRows() {
 function usePaletteGroups(repo: string, filter: string) {
   const scopes = useActionRegistry((state) => state.scopes);
   const mode = usePalette((state) => state.mode);
-  const query = useDeferredValue(filter);
-  const { ignored, matches, entries } = useFileMatches(repo, query);
+  const { ignored, matches, entries } = useFileMatches(repo, filter);
   const repositories = useRepositoryRows();
   const groups = groupBuilders[mode]({
     ...repositories,

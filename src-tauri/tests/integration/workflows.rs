@@ -13,6 +13,7 @@ use gitviewer_lib::{
     },
     git, history,
     repo::{Registry, Repo, Repository},
+    search::{self, FileSearch, MAX_LIMIT},
     stash, tree,
     watch::{self, Change},
 };
@@ -39,6 +40,16 @@ struct FileText {
     base: String,
     side: Side,
 }
+async fn listed(repo: &Repo, include_ignored: bool) -> Vec<String> {
+    let everything = FileSearch {
+        query: "",
+        ignored: include_ignored,
+        limit: Some(MAX_LIMIT),
+    };
+    let found = search::files(repo, everything).await.unwrap();
+    found.matches.into_iter().map(|found| found.path).collect()
+}
+
 async fn file_text(repo: &Repo, request: FileText) -> Option<String> {
     diff::text(
         repo,
@@ -165,11 +176,11 @@ async fn lazy_tree_and_plain_reads_respect_gitignore() {
     assert!(files[0].directory);
     assert!(files[0].ignored);
     assert_eq!(tree::list(&repo, "ignored").await.unwrap().len(), 1);
-    let all = tree::files(&repo, false).await.unwrap();
+    let all = listed(&repo, false).await;
     assert!(all.contains(&".gitignore".to_string()));
     assert!(all.contains(&"file name\t.txt".to_string()));
     assert!(!all.iter().any(|path| path.starts_with("ignored")));
-    let with_ignored = tree::files(&repo, true).await.unwrap();
+    let with_ignored = listed(&repo, true).await;
     assert!(with_ignored.contains(&"ignored/secret".to_string()));
     let plain = read_diff(&repo, DiffRef::working("ignored/secret", DiffSource::File))
         .await

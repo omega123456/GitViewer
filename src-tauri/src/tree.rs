@@ -105,10 +105,3 @@ pub async fn list(repo: &Repo, path: &str) -> Result<Vec<TreeEntry>> {
     entries.sort_by_cached_key(|entry| (!entry.directory, entry.name.to_lowercase()));
     Ok(entries)
 }
-pub async fn files(repo: &Repo, ignored: bool) -> Result<Vec<String>> {
-    let mut arguments = vec!["ls-files", "--cached", "--others", "-z"];
-    if !ignored {
-        arguments.push("--exclude-standard");
-    }
-    git::nul_list(&repo.root, &arguments).await
-}

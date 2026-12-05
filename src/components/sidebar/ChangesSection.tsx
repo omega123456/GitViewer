@@ -10,6 +10,7 @@ import { sumLines } from '../shared/LineCount';
 import { State } from '../states/State';
 import { ChangesTree, type ChangesContext } from './ChangesTree';
 import { groupEntries, inSection } from './nodes';
+import { matchesPathFilter } from '../../lib/path-filter';
 import { addedInk, discardIcon, iconButton } from '../shared/styles';
 import { ViewAllButton } from '../shared/ViewAllButton';
 
@@ -98,10 +99,9 @@ function GroupActions({
 }
 function useGroups(status: Status, filter: string) {
   return useMemo(() => {
-    const needle = filter.toLowerCase();
     return {
       visible: status.entries.filter((entry) =>
-        entry.path.toLowerCase().includes(needle),
+        matchesPathFilter(entry.path, filter),
       ),
       conflicts: groupEntries(status, 'conflicts', filter),
       staged: groupEntries(status, 'staged', filter),

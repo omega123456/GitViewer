@@ -222,8 +222,7 @@
   --spacing-staged-cap: 50%;
   --spacing-commit: 44px;
   --spacing-dialog: 460px;
-  --spacing-palette-floor: min(800px, 80vw);
-  --spacing-palette-cap: 80vw;
+  --spacing-palette: min(800px, 80vw);
   --spacing-toast: 340px;
   --spacing-sidebar: var(--sidebar-width, 300px);
   --spacing-blame: var(--blame-width, 480px);

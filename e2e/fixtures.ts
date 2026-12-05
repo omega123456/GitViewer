@@ -41,6 +41,7 @@ function installTauriInternals(bundle: MockBundle) {
     repo_open: (args) => active.reposByPath[args.path] ?? active.fallbackRepo,
     status: (args) => active.statusByRepo[args.repo] ?? active.fallbackStatus,
     tree: (args) => (args.path ? bundle.treeChildren : bundle.treeRoot),
+    files_search: (args) => bundle.fileSearches[args.query],
     diff: () => active.diff,
     diff_stack: () => ({
       files: Object.fromEntries(

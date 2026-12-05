@@ -16,6 +16,7 @@ mod edit;
 mod helpers;
 mod ipc;
 mod lines;
+mod search;
 
 mod persistence;
 
