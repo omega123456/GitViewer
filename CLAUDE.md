@@ -18,7 +18,7 @@ Use `pnpm` only. Run Rust commands with `--manifest-path src-tauri/Cargo.toml`.
 - Run one Rust test: `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-utils -E 'test(name)'`.
 - Rust coverage: `pnpm test:rust:coverage`, which runs the `backend` suite through tdeck. It uses `cargo llvm-cov nextest` on stable Rust and needs `cargo-nextest`, `cargo-llvm-cov`, and `llvm-tools-preview`. The suite clears raw profiles, prunes stale coverage executables with `scripts/prune-rust-coverage.mjs`, then runs with `--no-clean` to preserve compiled dependencies. Do not clean the Rust target directory for routine test runs.
 - Reclaim Rust target disk: `pnpm clean:rust-target`. Cargo never deletes obsolete artifacts, so the target directory grows during normal work. The next build is a full rebuild.
-- All test layers: `pnpm test:all` runs every suite in `tdeck.yml` (frontend coverage, Rust coverage, and Playwright) through the [tdeck](https://github.com/omega123456/tdeck) dashboard. Every suite runs even after a failure. Coverage gates and warning rules live in `tdeck.yml`. Pass `--suite <name>` to run one suite.
+- All test layers: `pnpm test:all` runs every suite in `tdeck.yml` (frontend coverage, Rust coverage, and Playwright) through the [tdeck](https://www.npmjs.com/package/tdeck) dashboard. Every suite runs even after a failure. Coverage gates and warning rules live in `tdeck.yml`. Pass `--suite <name>` to run one suite.
 - End-to-end tests: `pnpm test:e2e`. First run `pnpm exec playwright install chromium`.
 - Production desktop build check: `cargo build --manifest-path src-tauri/Cargo.toml --no-default-features`.
 
