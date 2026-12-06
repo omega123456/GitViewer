@@ -10,15 +10,15 @@ Use `pnpm` only. Run Rust commands with `--manifest-path src-tauri/Cargo.toml`.
 - Run the frontend alone: `pnpm dev:web`. Repository operations do not work in this mode.
 - Typecheck: `pnpm typecheck`. Lint: `pnpm lint`. Format check: `pnpm run format`.
 - Clippy: `pnpm clippy`. It checks the production feature set and the test feature set.
-- Frontend tests: `pnpm test`. Coverage: `pnpm test:coverage`.
+- Frontend tests: `pnpm test`. Coverage: `pnpm test:coverage`, which runs the `frontend` suite through tdeck.
 - Run one frontend test file: `pnpm exec vitest run src/tests/features.test.tsx`.
 - Filter frontend tests by name: `pnpm exec vitest run -t "pattern"`.
-- The verbose reporter shows console output. Use it to find React `act(...)` warnings.
+- tdeck counts React `act(...)` warnings and fails the run when there are any. Each suite's raw output is in `test-results/logs/<suite>.log`, and the structured report is `test-results/tdeck-report.json`.
 - Rust tests: `pnpm test:rust`. This uses `cargo nextest` with the `test-utils` feature.
 - Run one Rust test: `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-utils -E 'test(name)'`.
-- Rust coverage: `pnpm test:rust:coverage`. It uses `cargo llvm-cov nextest` on stable Rust and needs `cargo-nextest`, `cargo-llvm-cov`, and `llvm-tools-preview`. The runner clears raw profiles and prunes stale coverage executables, then runs with `--no-clean` to preserve compiled dependencies. Do not clean the Rust target directory for routine test runs.
+- Rust coverage: `pnpm test:rust:coverage`, which runs the `backend` suite through tdeck. It uses `cargo llvm-cov nextest` on stable Rust and needs `cargo-nextest`, `cargo-llvm-cov`, and `llvm-tools-preview`. The suite clears raw profiles, prunes stale coverage executables with `scripts/prune-rust-coverage.mjs`, then runs with `--no-clean` to preserve compiled dependencies. Do not clean the Rust target directory for routine test runs.
 - Reclaim Rust target disk: `pnpm clean:rust-target`. Cargo never deletes obsolete artifacts, so the target directory grows during normal work. The next build is a full rebuild.
-- All test layers: `pnpm test:all` runs frontend coverage, Rust coverage, and Playwright in sequence, stopping at the first failure.
+- All test layers: `pnpm test:all` runs every suite in `tdeck.yml` (frontend coverage, Rust coverage, and Playwright) through the [tdeck](https://github.com/omega123456/tdeck) dashboard. Every suite runs even after a failure. Coverage gates and warning rules live in `tdeck.yml`. Pass `--suite <name>` to run one suite.
 - End-to-end tests: `pnpm test:e2e`. First run `pnpm exec playwright install chromium`.
 - Production desktop build check: `cargo build --manifest-path src-tauri/Cargo.toml --no-default-features`.
 
@@ -69,14 +69,14 @@ GitViewer2 is a Tauri 2 desktop Git client. Rust owns data and Git. React owns t
 
 **Testing**
 
-- **Coverage gates, stated per side because the tools measure different things.** Vitest: 90% lines, 90% functions, 90% statements. `cargo-llvm-cov`: 90% lines, 90% functions, 80% regions — it exposes no statements metric, so asking for one is unverifiable. Excluding functions or files from coverage is prohibited on both sides: no ignore comments, no coverage include or exclude tweaks that skip production code, and no configuration attribute used to dodge the gate.
+- **Coverage gates, stated per side because the tools measure different things.** They are enforced by tdeck from `tdeck.yml`. Vitest: 90% lines, 90% functions, 90% statements. `cargo-llvm-cov`: 90% lines, 90% functions, 80% regions — it exposes no statements metric, so asking for one is unverifiable. Excluding functions or files from coverage is prohibited on both sides: no ignore comments, no coverage include or exclude tweaks that skip production code, and no configuration attribute used to dodge the gate.
 - Every test lives in a dedicated test root. Production files contain only shipping code.
 - Never embed a test attribute or a test module inside `src-tauri/src/`. All Rust tests live in `src-tauri/tests/`.
 - All Rust integration tests compile into one binary through a single module list, because each additional test target relinks the whole dependency graph.
 - Every `reqwest` client is built with `no_proxy()` under the test-utils feature. On macOS the system proxy lookup goes through `configd`, which answers one caller at a time. The parallel test processes then queue on it.
 - Rust tests run with a test-utils feature. Any code path that can touch machine-global state compiles to a fake or returns an unsupported result under it.
 - Vitest IPC mocking is centralized in one shared harness. Ad hoc per-test mocks are prohibited, and the intentional unmocked-command failure is part of the contract.
-- **Vitest must run without React `act(...)` warnings.** Treat any `act(...)` output as unfinished work and fix the test, rather than ignoring the warning. The default reporter hides console output for passing tests, so a run can look clean while warnings still fire. Surface them with the verbose reporter and search the error stream for `not wrapped in act`. A common source is a test calling a Zustand store setter directly while a component from that test is still mounted and subscribed.
+- **Vitest must run without React `act(...)` warnings.** Treat any `act(...)` output as unfinished work and fix the test, rather than ignoring the warning. The default reporter hides console output for passing tests, so a run can look clean while warnings still fire. `pnpm test:coverage` and `pnpm test:all` count them through the warning rule in `tdeck.yml` and fail the run. A common source is a test calling a Zustand store setter directly while a component from that test is still mounted and subscribed.
 - **Tests must never hit real machine-global state.** Any code path that can touch the user's own git configuration, credential helpers or global OS settings compiles to a fake or returns an unsupported result under the test-utils feature. No test may accept "the real thing succeeded" as a passing branch.
 - No fixed delay over five seconds in any test. Each unit suite completes in under one second, and each screenshot in under two.
 - Playwright screenshot tolerance is never increased to make a test pass. Any regenerated baseline is inspected before it is accepted.

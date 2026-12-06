@@ -6,7 +6,6 @@ The application uses the Git installation on your computer. This keeps your cred
 
 [feature-tour.webm](https://github.com/user-attachments/assets/2729e0f0-1bb0-4232-9945-5b5556f822a9)
 
-
 ## Highlights
 
 - Browse the full working tree, including untracked and ignored files.
@@ -52,19 +51,19 @@ pnpm dev
 
 ## Development commands
 
-| Command              | Purpose                                                    |
-| -------------------- | ---------------------------------------------------------- |
-| `pnpm dev`           | Start the desktop application                              |
-| `pnpm dev:web`       | Start the frontend without native repository operations    |
-| `pnpm typecheck`     | Check TypeScript types                                     |
-| `pnpm lint`          | Run ESLint                                                 |
-| `pnpm run format`    | Check formatting                                           |
-| `pnpm clippy`        | Check Rust production and test builds                      |
-| `pnpm test`          | Run frontend tests                                         |
-| `pnpm test:rust`     | Run Rust integration tests                                 |
-| `pnpm test:e2e`      | Run Playwright tests                                       |
-| `pnpm test:all`      | Run frontend coverage, Rust coverage, and Playwright tests |
-| `pnpm build:desktop` | Build the desktop application                              |
+| Command              | Purpose                                                 |
+| -------------------- | ------------------------------------------------------- |
+| `pnpm dev`           | Start the desktop application                           |
+| `pnpm dev:web`       | Start the frontend without native repository operations |
+| `pnpm typecheck`     | Check TypeScript types                                  |
+| `pnpm lint`          | Run ESLint                                              |
+| `pnpm run format`    | Check formatting                                        |
+| `pnpm clippy`        | Check Rust production and test builds                   |
+| `pnpm test`          | Run frontend tests                                      |
+| `pnpm test:rust`     | Run Rust integration tests                              |
+| `pnpm test:e2e`      | Run Playwright tests                                    |
+| `pnpm test:all`      | Run every test suite through the tdeck dashboard        |
+| `pnpm build:desktop` | Build the desktop application                           |
 
 Install Chromium before the first end-to-end test:
 
