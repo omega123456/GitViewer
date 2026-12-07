@@ -550,6 +550,28 @@ pub fn strip_think_blocks(text: &str) -> String {
     text
 }
 
+async fn complete(client: &Client<OpenAIConfig>, model: &str, prompt: &str) -> Result<Completion> {
+    let mut tier = current_tier();
+    loop {
+        match client
+            .chat()
+            .create_byot(request_body(model, prompt, tier))
+            .await
+        {
+            Ok(completion) => {
+                remember_tier(tier);
+                return Ok(completion);
+            }
+            Err(error) if exceeds_context(&error) => {
+                return Err(Error::refused(
+                    "The changes are too large for this model's context",
+                ));
+            }
+            Err(error) => tier = tier_after_rejection(tier, error)?,
+        }
+    }
+}
+
 fn trim(text: &str) -> Result<String> {
     let text = strip_think_blocks(text);
     let text = text.trim();
@@ -586,22 +608,7 @@ pub async fn draft(
     }
     let client = client(endpoint)?;
     let prompt = prompt(template, &material);
-    let completion: Completion = loop {
-        let tier = current_tier();
-        match client
-            .chat()
-            .create_byot(request_body(model.trim(), &prompt, tier))
-            .await
-        {
-            Ok(completion) => break completion,
-            Err(error) if exceeds_context(&error) => {
-                return Err(Error::refused(
-                    "The changes are too large for this model's context",
-                ));
-            }
-            Err(error) => remember_tier(tier_after_rejection(tier, error)?),
-        }
-    };
+    let completion = complete(&client, model.trim(), &prompt).await?;
     let text = completion
         .choices
         .into_iter()

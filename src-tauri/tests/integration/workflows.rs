@@ -2097,6 +2097,56 @@ async fn ai_accepts_a_local_endpoint_without_a_key_and_with_sparse_responses() {
 }
 
 #[tokio::test]
+async fn ai_keeps_reasoning_off_after_an_endpoint_rejects_every_tier() {
+    let failing = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(400).set_body_string("Model is still loading"))
+        .expect(4)
+        .mount(&failing)
+        .await;
+    let failing_endpoint = endpoint(&format!("{}/v1", failing.uri()), "", Duration::from_secs(5));
+    ai::draft(
+        &failing_endpoint,
+        ai::Instructions {
+            model: "gemma",
+            template: "t",
+        },
+        sample(),
+    )
+    .await
+    .unwrap_err();
+    let recovered = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(
+            json!({"enable_thinking": false, "reasoning_effort": "none"}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Add the thing"}}]
+        })))
+        .expect(1)
+        .mount(&recovered)
+        .await;
+    let recovered_endpoint = endpoint(
+        &format!("{}/v1", recovered.uri()),
+        "",
+        Duration::from_secs(5),
+    );
+    let draft = ai::draft(
+        &recovered_endpoint,
+        ai::Instructions {
+            model: "gemma",
+            template: "t",
+        },
+        sample(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(draft.message, "Add the thing");
+}
+
+#[tokio::test]
 async fn ai_reports_a_context_overflow_without_stepping_down_reasoning() {
     for response in [
         ResponseTemplate::new(400).set_body_json(json!({"error": {

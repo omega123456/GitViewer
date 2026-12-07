@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { branchFixture } from './fixtures';
 import { calls, dialog, emit, mockCommand } from './harness';
-import { branches, runAction, waitForQueriesIdle } from './workbench';
+import {
+  branches,
+  runAction,
+  waitForQueriesIdle,
+  waitForVisibleText,
+} from './workbench';
 import {
   MAIN,
   activeTab,
@@ -97,7 +102,7 @@ it('creates a detached worktree beside the project by default and switches to it
     },
   });
   await waitFor(() => expect(activeTab().view).toBe('/wt/fresh'));
-  expect(await screen.findByText('Created worktree fresh')).toBeVisible();
+  await waitForVisibleText('Created worktree fresh');
   await waitFor(() =>
     expect(screen.queryByRole('dialog', { name: 'New worktree' })).toBeNull(),
   );

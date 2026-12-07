@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import {
   baseSlot,
   baseText,
@@ -14,6 +14,12 @@ const MEDIUM_LINE_COUNT = 200;
 const EDITED_LINE_NUMBER = 100;
 const SECOND_LINE_NUMBER = 2;
 const SURROGATE_START = 0xd800;
+
+function freezeTheDiffBudgetClock() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+}
+
+beforeEach(freezeTheDiffBudgetClock);
 
 function everyFifth(line: number) {
   return line % EDIT_STRIDE === 0;

@@ -141,6 +141,10 @@ export async function waitForWorkersIdle() {
   await waitFor(() => expect(workers.active).toBe(0));
 }
 
+export async function waitForVisibleText(text: string) {
+  await waitFor(() => expect(screen.getByText(text)).toBeVisible());
+}
+
 export async function waitForQueriesIdle() {
   await waitFor(() => expect(client.isFetching()).toBe(0));
 }

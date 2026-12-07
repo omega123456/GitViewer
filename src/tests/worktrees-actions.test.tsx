@@ -6,7 +6,7 @@ import type { Applied } from '../lib/types';
 import { useErrors } from '../stores/errors';
 import { worktreeFixture } from './fixtures';
 import { calls, dialog, mockCommand } from './harness';
-import { runAction } from './workbench';
+import { runAction, waitForVisibleText } from './workbench';
 import {
   APPLIED_SIX,
   APPLY_BASE,
@@ -80,7 +80,7 @@ it('applies a worktree to main from its row and undoes it from the toast', async
   ).toBeVisible();
   expect(await screen.findByText('Applying to main…')).toBeVisible();
   act(() => applyPending.resolve(APPLIED_SIX));
-  expect(await screen.findByText('Applied to main')).toBeVisible();
+  await waitForVisibleText('Applied to main');
   expect(noticeTitles()).not.toContain('Applying to main');
   expect(screen.getByText('6 files changed in fixture.')).toBeVisible();
   expect(activeTab().view).toBe(MAIN);
@@ -211,7 +211,7 @@ it('confirms deletion with what is lost and leaves the worktree first', async ()
     within(list).getByRole('button', { name: 'Actions for spike' }),
   ).toBeDisabled();
   act(() => removePending.resolve(null));
-  expect(await screen.findByText('Deleted worktree spike')).toBeVisible();
+  await waitForVisibleText('Deleted worktree spike');
   expect(noticeTitles()).not.toContain('Deleting worktree spike');
   expect(activeTab().view).toBe(MAIN);
   expect(activeTab().members).not.toContain('/wt/spike');
