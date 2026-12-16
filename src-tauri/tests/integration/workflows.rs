@@ -2078,6 +2078,7 @@ async fn ai_accepts_a_local_endpoint_without_a_key_and_with_sparse_responses() {
         ai::Instructions {
             model: "qwen",
             template: "t",
+            thinking: ai::Thinking::OFF,
         },
         sample(),
     )
@@ -2111,6 +2112,7 @@ async fn ai_keeps_reasoning_off_after_an_endpoint_rejects_every_tier() {
         ai::Instructions {
             model: "gemma",
             template: "t",
+            thinking: ai::Thinking::OFF,
         },
         sample(),
     )
@@ -2138,12 +2140,158 @@ async fn ai_keeps_reasoning_off_after_an_endpoint_rejects_every_tier() {
         ai::Instructions {
             model: "gemma",
             template: "t",
+            thinking: ai::Thinking::OFF,
         },
         sample(),
     )
     .await
     .unwrap();
     assert_eq!(draft.message, "Add the thing");
+}
+
+#[tokio::test]
+async fn ai_sends_configured_reasoning_effort_and_budget() {
+    let default_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({
+            "reasoning_effort": "low",
+            "enable_thinking": true,
+            "think": true,
+            "thinking": {"type": "enabled", "budget_tokens": 1024},
+            "thinking_budget": 1024,
+            "reasoning_budget": 1024,
+            "thinking_budget_tokens": 1024,
+            "chat_template_kwargs": {"enable_thinking": true, "thinking": true, "reasoning_effort": "low"},
+            "google": {"thinking_config": {"thinking_budget": 1024, "include_thoughts": true}},
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Use low reasoning"}}]
+        })))
+        .expect(1)
+        .mount(&default_server)
+        .await;
+    let default_draft = ai::draft(
+        &endpoint(
+            &format!("{}/v1", default_server.uri()),
+            "",
+            Duration::from_secs(5),
+        ),
+        ai::Instructions {
+            model: "qwen",
+            template: "t",
+            thinking: ai::Thinking::default(),
+        },
+        sample(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(default_draft.message, "Use low reasoning");
+
+    let custom = gitviewer_lib::settings::Ai {
+        reasoning_effort: "medium".into(),
+        reasoning_budget: Some(2_048),
+        ..gitviewer_lib::settings::Ai::default()
+    };
+    assert_eq!(ai::Thinking::from_ai(&custom).unwrap().budget, 2_048);
+    let invalid = gitviewer_lib::settings::Ai {
+        reasoning_effort: "turbo".into(),
+        ..gitviewer_lib::settings::Ai::default()
+    };
+    assert!(ai::Thinking::from_ai(&invalid).is_err());
+}
+
+#[tokio::test]
+async fn ai_steps_down_xhigh_to_high_while_preserving_budget() {
+    let xhigh_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({"reasoning_effort": "xhigh"})))
+        .respond_with(ResponseTemplate::new(400).set_body_string("invalid reasoning_effort"))
+        .expect(1)
+        .mount(&xhigh_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({
+            "reasoning_effort": "high",
+            "reasoning_budget": 16384,
+            "thinking": {"type": "enabled", "budget_tokens": 16384},
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Fell back to high"}}]
+        })))
+        .expect(1)
+        .mount(&xhigh_server)
+        .await;
+    let xhigh_draft = ai::draft(
+        &endpoint(
+            &format!("{}/v1", xhigh_server.uri()),
+            "",
+            Duration::from_secs(5),
+        ),
+        ai::Instructions {
+            model: "qwen",
+            template: "t",
+            thinking: ai::Thinking::new(gitviewer_lib::settings::ReasoningEffort::Xhigh, None),
+        },
+        sample(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(xhigh_draft.message, "Fell back to high");
+}
+
+#[tokio::test]
+async fn ai_skips_duplicate_on_tiers_and_falls_back_to_effort_only_then_bare() {
+    let failing = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(400).set_body_string("Bad request"))
+        .expect(3)
+        .mount(&failing)
+        .await;
+    ai::draft(
+        &endpoint(&format!("{}/v1", failing.uri()), "", Duration::from_secs(5)),
+        ai::Instructions {
+            model: "qwen",
+            template: "t",
+            thinking: ai::Thinking::default(),
+        },
+        sample(),
+    )
+    .await
+    .unwrap_err();
+
+    let strict = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({"think": true})))
+        .respond_with(ResponseTemplate::new(400).set_body_string("Unrecognized: think"))
+        .expect(1)
+        .mount(&strict)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(json!({"reasoning_effort": "low"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"role": "assistant", "content": "Strict accepted low"}}]
+        })))
+        .expect(1)
+        .mount(&strict)
+        .await;
+    let strict_draft = ai::draft(
+        &endpoint(&format!("{}/v1", strict.uri()), "", Duration::from_secs(5)),
+        ai::Instructions {
+            model: "qwen",
+            template: "t",
+            thinking: ai::Thinking::default(),
+        },
+        sample(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(strict_draft.message, "Strict accepted low");
 }
 
 #[tokio::test]
@@ -2179,6 +2327,7 @@ async fn ai_reports_a_context_overflow_without_stepping_down_reasoning() {
             ai::Instructions {
                 model: "small",
                 template: "t",
+                thinking: ai::Thinking::default(),
             },
             sample(),
         )
@@ -2217,6 +2366,7 @@ async fn ai_drafts_a_message_and_reports_its_source_and_detail() {
         ai::Instructions {
             model: " small ",
             template: "Describe it.",
+            thinking: ai::Thinking::default(),
         },
         ai::Material {
             source: ai::Source::WorkingTree,
@@ -2260,6 +2410,7 @@ async fn ai_generation_answers_while_a_repository_lock_is_held() {
         ai::Instructions {
             model: "small",
             template: "Describe it.",
+            thinking: ai::Thinking::default(),
         },
         sample(),
     )
@@ -2275,6 +2426,7 @@ async fn draft_error(base_url: &str, model: &str) -> gitviewer_lib::error::Error
         ai::Instructions {
             model,
             template: "t",
+            thinking: ai::Thinking::default(),
         },
         sample(),
     )
@@ -2372,6 +2524,7 @@ async fn ai_maps_a_timeout_and_an_unreachable_endpoint_to_the_network_category()
         ai::Instructions {
             model: "small",
             template: "t",
+            thinking: ai::Thinking::default(),
         },
         sample(),
     )

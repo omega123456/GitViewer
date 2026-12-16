@@ -22,10 +22,13 @@ export interface UpdateSnapshot {
   error: string | null;
   canQuitWithoutUpdating: boolean;
 }
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 export interface AiSettings {
   baseUrl: string;
   model: string;
   prompt: string;
+  reasoningEffort: ReasoningEffort;
+  reasoningBudget: number | null;
 }
 export interface Settings {
   theme: 'system' | 'light' | 'dark';

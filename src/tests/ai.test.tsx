@@ -261,3 +261,63 @@ it('reports a failed request inline and leaves the draft alone', async () => {
   expect(message).toHaveValue('wip');
   expect(pendingActivity()).toEqual([]);
 });
+
+it('saves reasoning effort on change and validates reasoning budget on blur', async () => {
+  const CUSTOM_BUDGET = 2048;
+  setup(configured);
+  mockCommand('ai_models', () => ['gpt-4o-mini']);
+  const user = userEvent.setup();
+  mountApp();
+  await openAiPane(user);
+  const effort = screen.getByLabelText('Reasoning effort');
+  expect(effort).toHaveTextContent('Low');
+  await user.click(effort);
+  await user.click(await screen.findByRole('option', { name: 'Extra high' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'settings_set',
+      args: {
+        ...configured,
+        ai: { ...configured.ai, reasoningEffort: 'xhigh' },
+      },
+    }),
+  );
+  const budget = screen.getByLabelText('Reasoning budget');
+  await user.type(budget, 'abc');
+  await user.tab();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Enter a whole number of tokens.',
+  );
+  await user.click(effort);
+  await user.click(await screen.findByRole('option', { name: 'Medium' }));
+  await waitFor(() =>
+    expect(callsFor('settings_set').at(-1)?.ai).toMatchObject({
+      reasoningEffort: 'medium',
+      reasoningBudget: null,
+    }),
+  );
+  await user.clear(budget);
+  await user.type(budget, '500');
+  await user.tab();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Enter a value between 1,024 and 131,072 tokens, or leave empty.',
+  );
+  await user.clear(budget);
+  await user.type(budget, String(CUSTOM_BUDGET));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  await user.tab();
+  await waitFor(() =>
+    expect(callsFor('settings_set').at(-1)?.ai).toMatchObject({
+      reasoningEffort: 'medium',
+      reasoningBudget: CUSTOM_BUDGET,
+    }),
+  );
+  await user.clear(budget);
+  await user.tab();
+  await waitFor(() =>
+    expect(callsFor('settings_set').at(-1)?.ai).toMatchObject({
+      reasoningEffort: 'medium',
+      reasoningBudget: null,
+    }),
+  );
+});

@@ -532,6 +532,11 @@ fn settings_carry_ai_defaults_validation_and_a_legacy_file() {
     assert_eq!(legacy.smart_commit, "ask");
     assert_eq!(legacy.ai, settings::Ai::default());
     assert_eq!(legacy.ai.prompt, settings::DEFAULT_PROMPT);
+    assert_eq!(
+        legacy.ai.reasoning_effort,
+        settings::DEFAULT_REASONING_EFFORT
+    );
+    assert_eq!(legacy.ai.reasoning_budget, None);
     let mut configured = legacy.clone();
     configured.ai.base_url = "https://api.example.invalid/v1".into();
     configured.ai.model = "tiny".into();
@@ -548,6 +553,67 @@ fn settings_carry_ai_defaults_validation_and_a_legacy_file() {
             "Invalid endpoint"
         );
     }
+}
+#[test]
+fn settings_validate_reasoning_effort_and_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let mut configured = settings::Settings::default();
+    configured.ai.reasoning_effort = "medium".into();
+    configured.ai.reasoning_budget = Some(2_048);
+    assert_eq!(
+        settings::write(&path, configured.clone()).unwrap(),
+        configured
+    );
+    for effort in ["none", "low", "medium", "high", "xhigh"] {
+        let mut choice = configured.clone();
+        choice.ai.reasoning_effort = effort.into();
+        assert_eq!(
+            settings::write(&path, choice).unwrap().ai.reasoning_effort,
+            effort
+        );
+    }
+    let mut bad_effort = configured.clone();
+    bad_effort.ai.reasoning_effort = "turbo".into();
+    assert_eq!(
+        settings::write(&path, bad_effort).unwrap_err().message,
+        "Invalid settings"
+    );
+    for out_of_range in [
+        settings::MIN_REASONING_BUDGET - 1,
+        settings::MAX_REASONING_BUDGET + 1,
+    ] {
+        let mut bad_budget = configured.clone();
+        bad_budget.ai.reasoning_budget = Some(out_of_range);
+        assert_eq!(
+            settings::write(&path, bad_budget).unwrap_err().message,
+            "Invalid settings"
+        );
+    }
+}
+#[test]
+fn reasoning_effort_resolves_budgets_and_widely_supported_levels() {
+    use settings::ReasoningEffort;
+    let defaults = [
+        (ReasoningEffort::None, 0),
+        (ReasoningEffort::Low, settings::LOW_REASONING_BUDGET),
+        (ReasoningEffort::Medium, settings::MEDIUM_REASONING_BUDGET),
+        (ReasoningEffort::High, settings::HIGH_REASONING_BUDGET),
+        (ReasoningEffort::Xhigh, settings::XHIGH_REASONING_BUDGET),
+    ];
+    for (effort, expected) in defaults {
+        assert_eq!(effort.budget(None), expected);
+    }
+    assert_eq!(ReasoningEffort::None.budget(Some(2_048)), 0);
+    assert_eq!(ReasoningEffort::Xhigh.budget(Some(4_096)), 4_096);
+    assert_eq!(
+        ReasoningEffort::Xhigh.widely_supported(),
+        ReasoningEffort::High
+    );
+    assert_eq!(
+        ReasoningEffort::Low.widely_supported(),
+        ReasoningEffort::Low
+    );
 }
 #[test]
 fn settings_response_reports_key_presence_without_the_key() {

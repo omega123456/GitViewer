@@ -3,7 +3,7 @@ use crate::{
     git,
     lock::lock_recovering,
     repo::Registry,
-    settings::{Ai, DEFAULT_PROMPT, Settings},
+    settings::{Ai, DEFAULT_PROMPT, ReasoningEffort, Settings},
 };
 use async_openai::{Client, config::OpenAIConfig, error::OpenAIError};
 use reqwest::StatusCode;
@@ -17,7 +17,8 @@ pub const TIMEOUT: Duration = Duration::from_secs(120);
 
 const THINK_OPEN: [&str; 3] = ["<think>", "<thinking>", "<reasoning>"];
 const THINK_CLOSE: [&str; 3] = ["</think>", "</thinking>", "</reasoning>"];
-static REASONING_TIER: Mutex<ReasoningTier> = Mutex::new(ReasoningTier::EveryOffSwitch);
+static OFF_TIER: Mutex<usize> = Mutex::new(0);
+static ON_TIER: Mutex<usize> = Mutex::new(0);
 const NOISE: [&str; 8] = [
     ".lock",
     "lock.yaml",
@@ -433,61 +434,157 @@ pub fn prompt(template: &str, material: &Material) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReasoningTier {
-    EveryOffSwitch,
-    NoEffort,
-    LowEffort,
-    NoFields,
+pub struct Thinking {
+    pub effort: ReasoningEffort,
+    pub budget: u32,
 }
-impl ReasoningTier {
-    fn off_fields(self) -> Value {
-        match self {
-            Self::EveryOffSwitch => json!({
-                "reasoning_effort": "none",
-                "reasoning": {"enabled": false, "exclude": true},
-                "thinking": {"type": "disabled", "budget_tokens": 0},
-                "enable_thinking": false,
-                "think": false,
-                "thinking_budget": 0,
-                "reasoning_budget": 0,
-                "thinking_budget_tokens": 0,
-                "chat_template_kwargs": {"enable_thinking": false, "thinking": false, "reasoning": false},
-                "google": {"thinking_config": {"thinking_budget": 0, "include_thoughts": false}},
-            }),
-            Self::NoEffort => json!({"reasoning_effort": "none"}),
-            Self::LowEffort => json!({"reasoning_effort": "low"}),
-            Self::NoFields => json!({}),
+impl Thinking {
+    pub const OFF: Self = Self {
+        effort: ReasoningEffort::None,
+        budget: 0,
+    };
+    pub fn new(effort: ReasoningEffort, budget_override: Option<u32>) -> Self {
+        Self {
+            effort,
+            budget: effort.budget(budget_override),
         }
     }
-    fn step_down(self) -> Option<Self> {
-        match self {
-            Self::EveryOffSwitch => Some(Self::NoEffort),
-            Self::NoEffort => Some(Self::LowEffort),
-            Self::LowEffort => Some(Self::NoFields),
-            Self::NoFields => None,
+    pub fn from_ai(ai: &Ai) -> Result<Self> {
+        let effort = ReasoningEffort::parse(&ai.reasoning_effort)?;
+        Ok(Self::new(effort, ai.reasoning_budget))
+    }
+    pub fn is_on(self) -> bool {
+        self.effort.is_on()
+    }
+    pub fn widely_supported(self) -> Self {
+        Self {
+            effort: self.effort.widely_supported(),
+            budget: self.budget,
         }
     }
 }
-fn tier_after_rejection(tier: ReasoningTier, error: OpenAIError) -> Result<ReasoningTier> {
-    if !rejects_the_body(&error) {
-        return Err(Error::from(error));
+impl Default for Thinking {
+    fn default() -> Self {
+        Self::new(ReasoningEffort::default(), None)
     }
-    tier.step_down().ok_or_else(|| Error::from(error))
-}
-fn current_tier() -> ReasoningTier {
-    *lock_recovering(&REASONING_TIER)
-}
-fn remember_tier(tier: ReasoningTier) {
-    *lock_recovering(&REASONING_TIER) = tier;
 }
 
-fn request_body(model: &str, prompt: &str, tier: ReasoningTier) -> Value {
+type TierFields = fn(Thinking) -> Value;
+
+fn full_reasoning_off_fields(_thinking: Thinking) -> Value {
+    json!({
+        "reasoning_effort": "none",
+        "reasoning": {"enabled": false, "exclude": true},
+        "thinking": {"type": "disabled", "budget_tokens": 0},
+        "enable_thinking": false,
+        "think": false,
+        "thinking_budget": 0,
+        "reasoning_budget": 0,
+        "thinking_budget_tokens": 0,
+        "chat_template_kwargs": {"enable_thinking": false, "thinking": false, "reasoning": false},
+        "google": {"thinking_config": {"thinking_budget": 0, "include_thoughts": false}},
+    })
+}
+fn none_effort_fields(_thinking: Thinking) -> Value {
+    json!({"reasoning_effort": "none"})
+}
+fn low_effort_fields(_thinking: Thinking) -> Value {
+    json!({"reasoning_effort": "low"})
+}
+fn full_reasoning_on_fields(thinking: Thinking) -> Value {
+    let effort = thinking.effort.as_str();
+    let budget = thinking.budget;
+    json!({
+        "reasoning_effort": effort,
+        "reasoning": {"enabled": true, "effort": effort},
+        "thinking": {"type": "enabled", "budget_tokens": budget},
+        "enable_thinking": true,
+        "think": true,
+        "thinking_budget": budget,
+        "reasoning_budget": budget,
+        "thinking_budget_tokens": budget,
+        "chat_template_kwargs": {"enable_thinking": true, "thinking": true, "reasoning_effort": effort},
+        "google": {"thinking_config": {"thinking_budget": budget, "include_thoughts": true}},
+    })
+}
+fn widely_supported_full_reasoning_on_fields(thinking: Thinking) -> Value {
+    full_reasoning_on_fields(thinking.widely_supported())
+}
+fn effort_only_fields(thinking: Thinking) -> Value {
+    json!({"reasoning_effort": thinking.effort.as_str()})
+}
+fn widely_supported_effort_fields(thinking: Thinking) -> Value {
+    effort_only_fields(thinking.widely_supported())
+}
+
+const OFF_TIERS: [TierFields; 3] = [
+    full_reasoning_off_fields,
+    none_effort_fields,
+    low_effort_fields,
+];
+const ON_TIERS: [TierFields; 4] = [
+    full_reasoning_on_fields,
+    widely_supported_full_reasoning_on_fields,
+    effort_only_fields,
+    widely_supported_effort_fields,
+];
+
+struct ReasoningLadder {
+    tiers: &'static [TierFields],
+    sticky: &'static Mutex<usize>,
+    thinking: Thinking,
+}
+impl ReasoningLadder {
+    fn for_thinking(thinking: Thinking) -> Self {
+        if thinking.is_on() {
+            return Self {
+                tiers: &ON_TIERS,
+                sticky: &ON_TIER,
+                thinking,
+            };
+        }
+        Self {
+            tiers: &OFF_TIERS,
+            sticky: &OFF_TIER,
+            thinking,
+        }
+    }
+    fn current(&self) -> usize {
+        *lock_recovering(self.sticky)
+    }
+    fn remember(&self, tier: usize) {
+        *lock_recovering(self.sticky) = tier;
+    }
+    fn fields(&self, tier: usize) -> Value {
+        self.tiers
+            .get(tier)
+            .map_or_else(|| json!({}), |builder| builder(self.thinking))
+    }
+    fn step_down(&self, tier: usize) -> Option<usize> {
+        if tier >= self.tiers.len() {
+            return None;
+        }
+        let rejected = self.fields(tier);
+        let next = (tier + 1..self.tiers.len())
+            .find(|candidate| self.fields(*candidate) != rejected)
+            .unwrap_or(self.tiers.len());
+        Some(next)
+    }
+    fn tier_after_rejection(&self, tier: usize, error: OpenAIError) -> Result<usize> {
+        if !rejects_the_body(&error) {
+            return Err(Error::from(error));
+        }
+        self.step_down(tier).ok_or_else(|| Error::from(error))
+    }
+}
+
+fn request_body(model: &str, prompt: &str, fields: Value) -> Value {
     let mut body = json!({
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "stream": false,
     });
-    if let (Some(body), Some(fields)) = (body.as_object_mut(), tier.off_fields().as_object()) {
+    if let (Some(body), Some(fields)) = (body.as_object_mut(), fields.as_object()) {
         body.extend(fields.clone());
     }
     body
@@ -550,16 +647,26 @@ pub fn strip_think_blocks(text: &str) -> String {
     text
 }
 
-async fn complete(client: &Client<OpenAIConfig>, model: &str, prompt: &str) -> Result<Completion> {
-    let mut tier = current_tier();
+struct CompletionRequest<'a> {
+    model: &'a str,
+    prompt: &'a str,
+    thinking: Thinking,
+}
+async fn complete(
+    client: &Client<OpenAIConfig>,
+    request: CompletionRequest<'_>,
+) -> Result<Completion> {
+    let ladder = ReasoningLadder::for_thinking(request.thinking);
+    let mut tier = ladder.current();
     loop {
+        let fields = ladder.fields(tier);
         match client
             .chat()
-            .create_byot(request_body(model, prompt, tier))
+            .create_byot(request_body(request.model, request.prompt, fields))
             .await
         {
             Ok(completion) => {
-                remember_tier(tier);
+                ladder.remember(tier);
                 return Ok(completion);
             }
             Err(error) if exceeds_context(&error) => {
@@ -567,7 +674,7 @@ async fn complete(client: &Client<OpenAIConfig>, model: &str, prompt: &str) -> R
                     "The changes are too large for this model's context",
                 ));
             }
-            Err(error) => tier = tier_after_rejection(tier, error)?,
+            Err(error) => tier = ladder.tier_after_rejection(tier, error)?,
         }
     }
 }
@@ -590,25 +697,39 @@ pub async fn generate(preferences: &Settings, registry: &Registry, repo: &str) -
     let instructions = Instructions {
         model: &preferences.ai.model,
         template: &preferences.ai.prompt,
+        thinking: Thinking::from_ai(&preferences.ai)?,
     };
     draft(&endpoint, instructions, material).await
 }
 pub struct Instructions<'a> {
     pub model: &'a str,
     pub template: &'a str,
+    pub thinking: Thinking,
 }
 pub async fn draft(
     endpoint: &Endpoint,
     instructions: Instructions<'_>,
     material: Material,
 ) -> Result<Draft> {
-    let Instructions { model, template } = instructions;
+    let Instructions {
+        model,
+        template,
+        thinking,
+    } = instructions;
     if model.trim().is_empty() {
         return Err(Error::refused("No model is configured"));
     }
     let client = client(endpoint)?;
     let prompt = prompt(template, &material);
-    let completion = complete(&client, model.trim(), &prompt).await?;
+    let completion = complete(
+        &client,
+        CompletionRequest {
+            model: model.trim(),
+            prompt: &prompt,
+            thinking,
+        },
+    )
+    .await?;
     let text = completion
         .choices
         .into_iter()

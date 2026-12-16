@@ -20,6 +20,7 @@ import { TextInput } from '../shared/TextInput';
 import { field, mutedLabel } from '../shared/styles';
 import { FieldError } from '../states/Errors';
 import { ApiKeyField } from './ApiKeyField';
+import { AiReasoningGroup, useBudgetDraft } from './AiReasoningGroup';
 import { SettingCard, SettingGroup, card } from './SettingCard';
 
 type TestResult = { ok: true; count: number } | { ok: false; message: string };
@@ -71,7 +72,9 @@ function aiUnchanged(next: AiSettings, current: AiSettings) {
   return (
     next.baseUrl === current.baseUrl &&
     next.prompt === current.prompt &&
-    next.model === current.model
+    next.model === current.model &&
+    next.reasoningEffort === current.reasoningEffort &&
+    next.reasoningBudget === current.reasoningBudget
   );
 }
 
@@ -241,17 +244,28 @@ function ConnectionGroup({
   );
 }
 
-export function AiSection({ settings }: { settings: SettingsResponse }) {
+function useAiSectionState(settings: SettingsResponse) {
   const [endpoint, setEndpoint] = useState(settings.ai.baseUrl);
   const [prompt, setPrompt] = useState(settings.ai.prompt);
+  const budget = useBudgetDraft(settings.ai.reasoningBudget);
   const [result, setResult] = useState<TestResult | null>(null);
   const [testing, setTesting] = useState(false);
   const written = useRef<Promise<unknown> | null>(null);
   const commit = (ai: Partial<AiSettings>) => {
-    const next = { ...settings.ai, baseUrl: endpoint, prompt: prompt, ...ai };
+    const next: AiSettings = {
+      ...settings.ai,
+      baseUrl: endpoint,
+      prompt: prompt,
+      reasoningBudget: budget.resolve(settings.ai.reasoningBudget),
+      ...ai,
+    };
     if (aiUnchanged(next, settings.ai)) return;
     setResult(null);
     written.current = saveSettings(settings, { ai: next });
+  };
+  const commitBudget = () => {
+    const parsed = budget.validate();
+    if (parsed) commit({ reasoningBudget: parsed.tokens });
   };
   const test = async () => {
     setTesting(true);
@@ -264,24 +278,48 @@ export function AiSection({ settings }: { settings: SettingsResponse }) {
     }
     setTesting(false);
   };
+  return {
+    endpoint: endpoint,
+    setEndpoint: setEndpoint,
+    prompt: prompt,
+    setPrompt: setPrompt,
+    budget: budget,
+    result: result,
+    testing: testing,
+    commit: commit,
+    commitBudget: commitBudget,
+    test: test,
+  };
+}
+
+export function AiSection({ settings }: { settings: SettingsResponse }) {
+  const state = useAiSectionState(settings);
   return (
     <section aria-label="AI" className="flex flex-col gap-4.5">
       <AiStatusBanner
         settings={settings}
-        result={result}
-        testing={testing}
-        onTest={() => void test()}
+        result={state.result}
+        testing={state.testing}
+        onTest={() => void state.test()}
       />
       <ConnectionGroup
         settings={settings}
-        endpoint={endpoint}
-        onEndpointChange={setEndpoint}
-        onCommit={commit}
+        endpoint={state.endpoint}
+        onEndpointChange={state.setEndpoint}
+        onCommit={state.commit}
+      />
+      <AiReasoningGroup
+        effort={settings.ai.reasoningEffort}
+        budgetDraft={state.budget.draft}
+        budgetError={state.budget.error}
+        onEffortChange={(reasoningEffort) => state.commit({ reasoningEffort })}
+        onBudgetChange={state.budget.change}
+        onBudgetCommit={state.commitBudget}
       />
       <PromptGroup
-        prompt={prompt}
-        onChange={setPrompt}
-        onCommit={() => commit({ prompt })}
+        prompt={state.prompt}
+        onChange={state.setPrompt}
+        onCommit={() => state.commit({ prompt: state.prompt })}
       />
     </section>
   );

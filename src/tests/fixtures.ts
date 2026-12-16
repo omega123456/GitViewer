@@ -83,6 +83,8 @@ export const ai: AiSettings = {
     '- Subject line: Imperative mood, under 72 characters, summarizing the core functional change.\n' +
     '- Body (when needed): 1–2 short sentences explaining *why* the change was made or how behavior changed.\n' +
     '- Rules: Describe functional impact and intent, not code mechanics. Do not name specific classes/functions or mention routine test updates.',
+  reasoningEffort: 'low',
+  reasoningBudget: null,
 };
 
 export const settings: SettingsResponse = {

@@ -14,6 +14,13 @@ const FULL_ZOOM_PERCENT: f64 = 100.0;
 const DEFAULT_MAX_FILE_TABS: u32 = 8;
 const MIN_FILE_TABS: u32 = 3;
 const MAX_FILE_TABS: u32 = 20;
+pub const DEFAULT_REASONING_EFFORT: &str = "low";
+pub const MIN_REASONING_BUDGET: u32 = 1_024;
+pub const MAX_REASONING_BUDGET: u32 = 131_072;
+pub const LOW_REASONING_BUDGET: u32 = 1_024;
+pub const MEDIUM_REASONING_BUDGET: u32 = 4_096;
+pub const HIGH_REASONING_BUDGET: u32 = 8_192;
+pub const XHIGH_REASONING_BUDGET: u32 = 16_384;
 #[cfg(not(feature = "test-utils"))]
 const SETTINGS_FILE: &str = "settings.json";
 const SETTINGS_CHANGED: &str = "settings://changed";
@@ -52,12 +59,63 @@ impl UpdateInterval {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    None,
+    #[default]
+    Low,
+    Medium,
+    High,
+    Xhigh,
+}
+impl ReasoningEffort {
+    pub fn parse(value: &str) -> Result<Self> {
+        variant::parse(value, "Invalid reasoning effort")
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+        }
+    }
+    pub fn is_on(self) -> bool {
+        self != Self::None
+    }
+    pub fn default_budget(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Low => LOW_REASONING_BUDGET,
+            Self::Medium => MEDIUM_REASONING_BUDGET,
+            Self::High => HIGH_REASONING_BUDGET,
+            Self::Xhigh => XHIGH_REASONING_BUDGET,
+        }
+    }
+    pub fn budget(self, override_tokens: Option<u32>) -> u32 {
+        if !self.is_on() {
+            return 0;
+        }
+        override_tokens.unwrap_or_else(|| self.default_budget())
+    }
+    pub fn widely_supported(self) -> Self {
+        match self {
+            Self::Xhigh => Self::High,
+            other => other,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Ai {
     pub base_url: String,
     pub model: String,
     pub prompt: String,
+    pub reasoning_effort: String,
+    pub reasoning_budget: Option<u32>,
 }
 impl Default for Ai {
     fn default() -> Self {
@@ -65,6 +123,8 @@ impl Default for Ai {
             base_url: String::new(),
             model: String::new(),
             prompt: DEFAULT_PROMPT.into(),
+            reasoning_effort: DEFAULT_REASONING_EFFORT.into(),
+            reasoning_budget: None,
         }
     }
 }
@@ -191,6 +251,9 @@ const SMART_COMMIT_CHOICES: [&str; 3] = ["ask", "always", "never"];
 fn one_of(choices: &[&str], value: &str) -> bool {
     choices.contains(&value)
 }
+fn valid_reasoning_budget(budget: Option<u32>) -> bool {
+    budget.is_none_or(|tokens| (MIN_REASONING_BUDGET..=MAX_REASONING_BUDGET).contains(&tokens))
+}
 fn valid_choices(settings: &Settings) -> bool {
     let interval = UpdateInterval::parse(&settings.update_check_interval).is_ok();
     let auto_fetch = one_of(&AUTO_FETCH_INTERVALS, &settings.auto_fetch_interval);
@@ -200,9 +263,12 @@ fn valid_choices(settings: &Settings) -> bool {
     let smart_commit = one_of(&SMART_COMMIT_CHOICES, &settings.smart_commit);
     let zoom = ZOOM_LEVELS.contains(&settings.zoom);
     let file_tabs = (MIN_FILE_TABS..=MAX_FILE_TABS).contains(&settings.max_file_tabs);
+    let reasoning_effort = ReasoningEffort::parse(&settings.ai.reasoning_effort).is_ok();
+    let reasoning_budget = valid_reasoning_budget(settings.ai.reasoning_budget);
     let appearance = theme && density && diff_mode && zoom;
     let behaviour = interval && auto_fetch && smart_commit && file_tabs;
-    appearance && behaviour
+    let reasoning = reasoning_effort && reasoning_budget;
+    appearance && behaviour && reasoning
 }
 fn valid_endpoint(base_url: &str) -> bool {
     base_url.is_empty() || endpoint_supported(base_url)
