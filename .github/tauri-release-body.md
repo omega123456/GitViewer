@@ -1,4 +1,4 @@
-### Features
-- Configure AI reasoning effort and token budget in settings. Requests step down through supported levels when a provider rejects a setting.
+### Improvements
+- Status stays fast in repositories with many untracked files. Above 5,000 untracked files, large untracked folders show collapsed with a notice in the sidebar. Collapsed folders cannot be staged or opened in the diff.
 
 See release assets for the platform installers and updater packages.
