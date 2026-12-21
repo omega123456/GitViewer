@@ -53,12 +53,14 @@ function TreeChevron({
 export function TreeRowContent({
   name,
   directory,
+  folded = false,
   expanded,
   selected,
   children,
 }: {
   name: string;
   directory: boolean;
+  folded?: boolean;
   expanded: boolean;
   selected: boolean;
   children?: ReactNode;
@@ -67,7 +69,11 @@ export function TreeRowContent({
     <>
       {selected && <span className={pill} />}
       <TreeChevron directory={directory} expanded={expanded} />
-      <FileIcon name={name} directory={directory} expanded={expanded} />
+      <FileIcon
+        name={name}
+        directory={directory || folded}
+        expanded={expanded}
+      />
       <span className="truncate">{name}</span>
       {children}
     </>

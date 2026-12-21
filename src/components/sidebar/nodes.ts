@@ -11,6 +11,7 @@ import type {
 import type { Group } from '../../stores/selection';
 import { UNTRACKED, UNMODIFIED } from '../../lib/git';
 import { matchesPathFilter } from '../../lib/path-filter';
+import { isUntrackedFolder } from '../../lib/working-files';
 import { addedInk, removedInk } from '../shared/styles';
 export const treeRoot = '\0';
 export function statusLetter(status: string) {
@@ -49,6 +50,10 @@ export interface Node extends TreeEntry {
   children: string[];
   paths: string[];
   partial: boolean;
+  folder: boolean;
+}
+export function opensFile(node: Node) {
+  return !node.directory && !node.folder;
 }
 export function changeNodes(entries: Entry[], source: Section, filter: string) {
   const map: Record<string, Node> = Object.create(null);
@@ -61,6 +66,7 @@ export function changeNodes(entries: Entry[], source: Section, filter: string) {
     children: [],
     paths: [],
     partial: false,
+    folder: false,
   };
   const selected = entries
     .filter((entry) => inSection(entry, source))
@@ -83,6 +89,7 @@ interface NodeSpot {
   path: string;
   name: string;
   leaf: boolean;
+  folder: boolean;
 }
 function newNode(spot: NodeSpot, status: string): Node {
   return {
@@ -94,6 +101,7 @@ function newNode(spot: NodeSpot, status: string): Node {
     children: [],
     paths: [],
     partial: false,
+    folder: spot.folder,
   };
 }
 function addEntry(map: Record<string, Node>, entry: Entry, source: Section) {
@@ -104,7 +112,13 @@ function addEntry(map: Record<string, Node>, entry: Entry, source: Section) {
     const leaf = index === parts.length - 1;
     if (!map[path]) {
       const status = leaf ? sideStatus(entry, source) : '';
-      map[path] = newNode({ path: path, name: part, leaf: leaf }, status);
+      const spot: NodeSpot = {
+        path: path,
+        name: part,
+        leaf: leaf,
+        folder: leaf && isUntrackedFolder(entry),
+      };
+      map[path] = newNode(spot, status);
       map[parent].children.push(path);
     }
     map[path].paths.push(entry.path);

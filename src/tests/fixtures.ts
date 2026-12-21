@@ -118,9 +118,16 @@ export const status: Status = {
   conflicted: false,
   merging: null,
   fetched: null,
+  untrackedFolded: false,
   entries: [
     { kind: 'ordinary', path: 'src/app.ts', index: 'M', worktree: 'M' },
-    { kind: 'untracked', path: 'new.txt', index: '?', worktree: '?' },
+    {
+      kind: 'untracked',
+      path: 'new.txt',
+      index: '?',
+      worktree: '?',
+      folder: false,
+    },
   ],
 };
 

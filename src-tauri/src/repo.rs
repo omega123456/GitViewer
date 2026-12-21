@@ -3,12 +3,13 @@ use crate::{
     error::{Error, Result},
     fs,
     git::{self, detect::MINIMUM_GIT_VERSION},
+    lock::lock_recovering,
     status::{self, Status},
     watch, worktree,
 };
 use serde::Serialize;
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Component, Path, PathBuf},
     sync::{
         Arc,
@@ -30,6 +31,7 @@ pub struct Repo {
     pub project: PathBuf,
     status: Mutex<Arc<Status>>,
     pub stale: Arc<AtomicBool>,
+    folded_untracked: std::sync::Mutex<Option<BTreeSet<String>>>,
     pub history_stale: Arc<AtomicBool>,
     pub writes: Mutex<()>,
     pub histories: Mutex<HashMap<String, crate::history::Session>>,
@@ -127,6 +129,20 @@ fn last_fetch(common_dir: &Path) -> Option<String> {
         .max()
         .map(|time| chrono::DateTime::<chrono::Utc>::from(time).to_rfc3339())
 }
+pub const UNTRACKED_FILE_LIMIT: usize = 5_000;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UntrackedListing {
+    Files,
+    Folders,
+}
+impl UntrackedListing {
+    fn argument(self) -> &'static str {
+        match self {
+            Self::Files => "--untracked-files=all",
+            Self::Folders => "--untracked-files=normal",
+        }
+    }
+}
 pub struct Location {
     pub root: PathBuf,
     pub git_dir: PathBuf,
@@ -161,6 +177,7 @@ impl Repo {
             project,
             status: Mutex::new(Arc::default()),
             stale: Arc::new(AtomicBool::new(true)),
+            folded_untracked: std::sync::Mutex::new(None),
             history_stale: Arc::new(AtomicBool::new(false)),
             writes: Mutex::new(()),
             histories: Mutex::new(HashMap::new()),
@@ -179,25 +196,62 @@ impl Repo {
             status: Status::clone(&*self.status.lock().await),
         }
     }
-    async fn read(&self, status: &mut Arc<Status>) -> Result<Reread> {
-        self.stale.store(false, Ordering::SeqCst);
-        let read = git::run(
+    async fn read_status(&self, listing: UntrackedListing) -> Result<Status> {
+        let output = git::run(
             &self.root,
-            &[
-                "status",
-                "--porcelain=v2",
-                "-z",
-                "-b",
-                "--untracked-files=all",
-            ],
+            &["status", "--porcelain=v2", "-z", "-b", listing.argument()],
             None,
         )
-        .await
-        .and_then(|output| output.accept(&[git::EXIT_SUCCESS]))
-        .and_then(|output| status::parse(&output.bytes));
-        let parsed = read.inspect_err(|_| self.stale.store(true, Ordering::SeqCst))?;
+        .await?
+        .accept(&[git::EXIT_SUCCESS])?;
+        status::parse(&output.bytes)
+    }
+    fn remember_folded(&self, folders: Option<BTreeSet<String>>) {
+        *lock_recovering(&self.folded_untracked) = folders;
+    }
+    fn is_folded(&self) -> bool {
+        lock_recovering(&self.folded_untracked).is_some()
+    }
+    async fn read_every_untracked_file(&self) -> Result<Status> {
+        let listed = self.read_status(UntrackedListing::Files).await?;
+        let within_limit = listed.untracked_count() <= UNTRACKED_FILE_LIMIT;
+        if within_limit {
+            self.remember_folded(None);
+            return Ok(listed);
+        }
+        let folded = self.read_status(UntrackedListing::Folders).await?;
+        self.remember_folded(Some(folded.untracked_folders()));
+        Ok(folded)
+    }
+    async fn read_folded(&self, folded: BTreeSet<String>) -> Result<Status> {
+        let listed = self.read_status(UntrackedListing::Folders).await?;
+        let current = listed.untracked_folders();
+        if current.is_empty() {
+            self.remember_folded(None);
+            return Ok(listed);
+        }
+        let folded_folders_remain = folded.is_subset(&current);
+        if folded_folders_remain {
+            return Ok(listed);
+        }
+        self.read_every_untracked_file().await
+    }
+    async fn read_listed(&self) -> Result<Status> {
+        let folded = lock_recovering(&self.folded_untracked).clone();
+        let Some(folded) = folded else {
+            return self.read_every_untracked_file().await;
+        };
+        self.read_folded(folded).await
+    }
+    async fn read(&self, status: &mut Arc<Status>) -> Result<Reread> {
+        self.stale.store(false, Ordering::SeqCst);
+        let parsed = self
+            .read_listed()
+            .await
+            .inspect_err(|_| self.stale.store(true, Ordering::SeqCst))?;
         let next = Status {
             fetched: last_fetch(&self.common_dir),
+            untracked_folded: self.is_folded(),
             ..parsed
         };
         let previous = std::mem::replace(status, Arc::new(next));

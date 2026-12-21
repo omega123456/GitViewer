@@ -14,7 +14,13 @@ const unstaged: Status = {
   ...status,
   entries: [
     { kind: 'ordinary', path: 'src/app.ts', index: '.', worktree: 'M' },
-    { kind: 'untracked', path: 'new.txt', index: '?', worktree: '?' },
+    {
+      kind: 'untracked',
+      path: 'new.txt',
+      index: '?',
+      worktree: '?',
+      folder: false,
+    },
   ],
 };
 

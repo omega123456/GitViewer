@@ -14,6 +14,9 @@ export interface FileStep {
 export function isStagedEntry(entry: Entry) {
   return entry.index !== UNMODIFIED && entry.index !== UNTRACKED;
 }
+export function isUntrackedFolder(entry: Entry) {
+  return entry.kind === 'untracked' && entry.folder;
+}
 export function hasWorktreeChange(entry: Entry) {
   return entry.worktree !== UNMODIFIED;
 }
@@ -34,6 +37,7 @@ function filesOf(entry: Entry): ChangedFile[] {
 }
 export function changedFiles(entries: Entry[], filter: string) {
   return entries
+    .filter((entry) => !isUntrackedFolder(entry))
     .flatMap(filesOf)
     .filter((file) => matchesPathFilter(file.path, filter));
 }

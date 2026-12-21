@@ -133,6 +133,9 @@ it('expands a folder that appears after a status refresh', async () => {
   mountApp();
   const tree = await screen.findByRole('tree', { name: 'Changes' });
   await within(tree).findByRole('treeitem', { name: 'app.ts' });
+  expect(
+    screen.queryByText(/untracked folders are shown collapsed/),
+  ).not.toBeInTheDocument();
   current = {
     ...status,
     entries: [
@@ -142,6 +145,7 @@ it('expands a folder that appears after a status refresh', async () => {
         path: 'docs/guide.md',
         index: '?',
         worktree: '?',
+        folder: false,
       },
     ],
   };
@@ -149,6 +153,41 @@ it('expands a folder that appears after a status refresh', async () => {
   expect(
     await within(tree).findByRole('treeitem', { name: 'guide.md' }),
   ).toBeVisible();
+});
+
+it('shows a collapsed untracked folder as one row that stages but opens nothing', async () => {
+  setup();
+  mockCommand('status', () => ({
+    ...status,
+    untrackedFolded: true,
+    entries: [
+      ...status.entries,
+      {
+        kind: 'untracked',
+        path: 'generated',
+        index: '?',
+        worktree: '?',
+        folder: true,
+      },
+    ],
+  }));
+  const user = userEvent.setup();
+  mountApp();
+  const tree = await screen.findByRole('tree', { name: 'Changes' });
+  await user.click(
+    await within(tree).findByRole('treeitem', { name: 'generated' }),
+  );
+  expect(selectionOf(repository.id, 'working')?.path).not.toBe('generated');
+  expect(
+    screen.getByText(
+      'More than 5,000 untracked files. Untracked folders are shown collapsed.',
+    ),
+  ).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Stage generated' }));
+  expect(calls).toContainEqual({
+    command: 'files_action',
+    args: { repo: repository.id, paths: ['generated'], action: 'stage' },
+  });
 });
 
 it('runs registered repository navigation, synchronization, and file actions', async () => {

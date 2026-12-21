@@ -311,6 +311,7 @@ describe('diff and tree helpers', () => {
       children: [],
       paths: [],
       partial: false,
+      folder: false,
     };
     const folder: Node = { ...file, path: 'src', name: 'src', directory: true };
     expect(

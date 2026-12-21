@@ -42,6 +42,7 @@ const fresh: Entry = {
   path: 'new.ts',
   index: '?',
   worktree: '?',
+  folder: false,
 };
 
 describe('working files', () => {
@@ -55,6 +56,12 @@ describe('working files', () => {
     expect(changedFiles([staged, both, fresh], 'BOTH')).toHaveLength(
       BOTH_MATCHES,
     );
+  });
+  it('leaves collapsed untracked folders out of the changed files', () => {
+    const generated: Entry = { ...fresh, path: 'generated', folder: true };
+    expect(changedFiles([fresh, generated], '')).toEqual([
+      { path: 'new.ts', source: 'file' },
+    ]);
   });
   it('classifies entries for the selected-file actions', () => {
     expect(isStagedEntry(staged)).toBe(true);

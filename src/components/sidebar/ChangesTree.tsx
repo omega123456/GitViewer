@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTree } from '@headless-tree/react';
-import type { ItemInstance, TreeInstance } from '@headless-tree/core';
+import type { ItemInstance } from '@headless-tree/core';
 import {
   expandAllFeature,
   hotkeysCoreFeature,
   selectionFeature,
   syncDataLoaderFeature,
 } from '@headless-tree/core';
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Minus,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { Minus, Plus, Trash2 } from 'lucide-react';
 import { perform } from '../../lib/query';
 import { revertFiles } from '../../lib/revert';
 import { useOpenFile } from '../../lib/open-file';
@@ -33,7 +27,6 @@ import {
   discardIcon,
   focus,
   iconButton,
-  quietIcon,
   revealSlot,
   rowTint,
   selectedRow,
@@ -43,12 +36,14 @@ import {
   changeNodes,
   directoryIds,
   folderLines,
+  opensFile,
   treeRoot,
   useExpandNewDirectories,
   type Node,
   type Section,
 } from './nodes';
 import { StatusBadge } from './StatusBadge';
+import { hasDirectories, TreeFolds } from './TreeFolds';
 import {
   rowLines,
   treeRowHeightClass,
@@ -184,6 +179,7 @@ function RowContent({
     <TreeRowContent
       name={node.name}
       directory={node.directory}
+      folded={node.folder}
       expanded={expanded}
       selected={isSelected(view, node, view.target)}
     >
@@ -220,13 +216,13 @@ function ChangeRow({
       <FileMenu
         repo={view.context.repo}
         path={node.path}
-        disabled={node.directory}
+        disabled={!opensFile(node)}
       >
         <button
           {...item.getProps()}
           onClick={(event) => {
             item.getProps().onClick?.(event);
-            if (!node.directory) view.openNode(node);
+            if (opensFile(node)) view.openNode(node);
           }}
           className={`relative flex min-w-0 flex-1 items-center gap-1.5 pr-2 pl-indent text-left text-sm ${treeRowHeightClass(view.compact)} ${clickable} ${focus}`}
         >
@@ -235,41 +231,6 @@ function ChangeRow({
       </FileMenu>
       <RowActions node={node} view={view} />
     </div>
-  );
-}
-function TreeFolds({
-  title,
-  tree,
-}: {
-  title: string;
-  tree: TreeInstance<Node>;
-}) {
-  return (
-    <>
-      <Button
-        variant="icon"
-        className={`${iconButton} ${quietIcon}`}
-        aria-label={`Expand all ${title}`}
-        title={`Expand all ${title}`}
-        onClick={() => void tree.expandAll()}
-      >
-        <ChevronsUpDown className="size-4" />
-      </Button>
-      <Button
-        variant="icon"
-        className={`${iconButton} ${quietIcon}`}
-        aria-label={`Collapse all ${title}`}
-        title={`Collapse all ${title}`}
-        onClick={() => tree.collapseAll()}
-      >
-        <ChevronsDownUp className="size-4" />
-      </Button>
-    </>
-  );
-}
-function hasDirectories(nodes: Record<string, Node>) {
-  return Object.keys(nodes).some(
-    (id) => id !== treeRoot && nodes[id].directory,
   );
 }
 function useChangeNodes(context: ChangesContext, source: Section) {
@@ -296,7 +257,7 @@ function useChangesTree(
     },
     onPrimaryAction: (item) => {
       const node = item.getItemData();
-      if (node && !node.directory) openNode(node);
+      if (node && opensFile(node)) openNode(node);
     },
     features: [
       syncDataLoaderFeature,
@@ -349,11 +310,13 @@ export function ChangesTree({
   group,
   lines: groupLines,
   actions,
+  notice,
 }: {
   context: ChangesContext;
   group: ChangesGroup;
   lines: GroupLines;
   actions: ReactNode;
+  notice?: ReactNode;
 }) {
   const { tree, view, hasDirectory } = useChangesView(
     context,
@@ -374,6 +337,7 @@ export function ChangesTree({
         folds={hasDirectory && <TreeFolds title={group.title} tree={tree} />}
         actions={actions}
       />
+      {notice}
       <div
         {...tree.getContainerProps()}
         ref={parent}

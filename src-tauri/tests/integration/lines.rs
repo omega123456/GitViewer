@@ -4,6 +4,7 @@ use super::support::{
 use gitviewer_lib::{
     history,
     lines::{count, numstat, working},
+    repo::UNTRACKED_FILE_LIMIT,
 };
 use serde_json::{json, to_value};
 
@@ -112,4 +113,58 @@ async fn commit_files_carry_statuses_and_lines_from_one_diff() {
             "lines":{"file.txt":[1,1],"logo.png":null}
         })
     );
+}
+
+fn write_generated_files(folder: &std::path::Path, amount: usize) {
+    std::fs::create_dir(folder).unwrap();
+    for number in 0..amount {
+        std::fs::write(folder.join(format!("{number}.txt")), "x\n").unwrap();
+    }
+}
+
+fn untracked_paths(status: &gitviewer_lib::status::Status) -> Vec<&str> {
+    status.entries.iter().map(|entry| entry.path()).collect()
+}
+
+#[tokio::test]
+async fn too_many_untracked_files_fold_into_folders_until_the_folder_is_gone() {
+    let (dir, repo) = fixture().await;
+    let root = dir.path();
+    base(&repo).await;
+    std::fs::write(root.join("notes.md"), "a\n").unwrap();
+    std::fs::create_dir(root.join("small")).unwrap();
+    std::fs::write(root.join("small").join("one.txt"), "x\n").unwrap();
+    write_generated_files(&root.join("generated"), UNTRACKED_FILE_LIMIT + 1);
+    let folded = repo.refresh().await.unwrap();
+    assert!(folded.untracked_folded);
+    assert_eq!(
+        untracked_paths(&folded),
+        vec!["generated", "notes.md", "small"]
+    );
+    let lines = working(&repo).await.unwrap();
+    assert!(!lines.unstaged.contains_key("generated"));
+    assert!(!lines.unstaged.contains_key("small"));
+    assert_eq!(lines.unstaged.get("notes.md"), Some(&Some([1, 0])));
+    std::fs::remove_dir_all(root.join("small")).unwrap();
+    let refolded = repo.refresh().await.unwrap();
+    assert!(refolded.untracked_folded);
+    assert_eq!(untracked_paths(&refolded), vec!["generated", "notes.md"]);
+    std::fs::create_dir(root.join("later")).unwrap();
+    std::fs::write(root.join("later").join("two.txt"), "x\n").unwrap();
+    let with_later_folder = repo.refresh().await.unwrap();
+    assert!(with_later_folder.untracked_folded);
+    assert_eq!(
+        untracked_paths(&with_later_folder),
+        vec!["generated", "later", "notes.md"]
+    );
+    std::fs::remove_dir_all(root.join("generated")).unwrap();
+    std::fs::remove_dir_all(root.join("later")).unwrap();
+    let unfolded = repo.refresh().await.unwrap();
+    assert!(!unfolded.untracked_folded);
+    assert_eq!(untracked_paths(&unfolded), vec!["notes.md"]);
+    std::fs::create_dir(root.join("later")).unwrap();
+    std::fs::write(root.join("later").join("two.txt"), "x\n").unwrap();
+    let listed = repo.refresh().await.unwrap();
+    assert!(!listed.untracked_folded);
+    assert_eq!(untracked_paths(&listed), vec!["later/two.txt", "notes.md"]);
 }

@@ -149,6 +149,32 @@ fn porcelain_tracks_index_identity_and_rejects_malformed_records() {
     }
 }
 #[test]
+fn porcelain_marks_collapsed_untracked_folders() {
+    let parsed = status::parse(b"? generated/\0? notes.md\0").unwrap();
+    assert_eq!(
+        parsed.entries[0],
+        status::Entry::Untracked {
+            path: "generated".into(),
+            index: "?".into(),
+            worktree: "?".into(),
+            folder: true,
+        }
+    );
+    assert_eq!(parsed.entries[0].untracked_file_path(), None);
+    assert_eq!(
+        parsed.entries[1].untracked_file_path().map(String::as_str),
+        Some("notes.md")
+    );
+    assert_eq!(parsed.untracked_count(), 2);
+    assert_eq!(
+        parsed.untracked_folders().into_iter().collect::<Vec<_>>(),
+        vec!["generated".to_owned()]
+    );
+    let serialized = serde_json::to_value(&parsed).unwrap();
+    assert_eq!(serialized["entries"][0]["folder"], true);
+    assert_eq!(serialized["untrackedFolded"], false);
+}
+#[test]
 fn diffs_preserve_ranges_words_modes_and_newlines() {
     let text = "diff --git a/a b/a\nold mode 100644\nnew mode 100755\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@\n context\n-old text\n\\ No newline at end of file\n+new text\n\\ No newline at end of file\n";
     let parsed = diff::parse(text, "a", DiffSource::Unstaged).unwrap();

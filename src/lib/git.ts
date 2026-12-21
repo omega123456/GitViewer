@@ -4,6 +4,7 @@ export const UNMODIFIED = '.';
 export const DETACHED_LABEL = '(detached)';
 export const HEAD = 'HEAD';
 export const SHORT_HASH_LENGTH = 7;
+export const UNTRACKED_FILE_LIMIT = 5_000;
 const SCOPE_SEPARATOR = ':';
 export function shortHash(hash: string) {
   return hash.slice(0, SHORT_HASH_LENGTH);

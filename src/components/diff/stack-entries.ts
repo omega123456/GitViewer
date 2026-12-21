@@ -1,6 +1,7 @@
 import type { Comparison, Diff, Selection, Status } from '../../lib/types';
 import type { Stack } from '../../stores/selection';
 import { UNTRACKED } from '../../lib/git';
+import { isUntrackedFolder } from '../../lib/working-files';
 import { groupEntries, treeOrder } from '../sidebar/nodes';
 import { diffRows } from './rows';
 import { lineKey, type Located } from './find';
@@ -52,7 +53,10 @@ export function stackEntries({
 }): StackEntry[] {
   if (stack === 'commit') return commitEntries(commit, commitStatuses);
   if (stack === 'compare') return compareEntries(compared);
-  return groupEntries(status, stack, filter).map((entry) => ({
+  const files = groupEntries(status, stack, filter).filter(
+    (entry) => !isUntrackedFolder(entry),
+  );
+  return files.map((entry) => ({
     selection: {
       path: entry.path,
       source: workingSource(stack, entry.index),

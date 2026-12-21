@@ -3,6 +3,7 @@ use crate::{
     git,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -11,6 +12,7 @@ pub enum Entry {
         path: String,
         index: String,
         worktree: String,
+        folder: bool,
     },
     Ordinary {
         path: String,
@@ -66,6 +68,22 @@ impl Entry {
             | Entry::Unmerged { worktree, .. } => worktree,
         }
     }
+    pub fn untracked_file_path(&self) -> Option<&String> {
+        match self {
+            Entry::Untracked {
+                path,
+                folder: false,
+                ..
+            } => Some(path),
+            _ => None,
+        }
+    }
+    fn is_untracked(&self) -> bool {
+        matches!(self, Entry::Untracked { .. })
+    }
+    fn is_untracked_folder(&self) -> bool {
+        matches!(self, Entry::Untracked { folder: true, .. })
+    }
     pub fn original_path(&self) -> Option<&str> {
         match self {
             Entry::Renamed { original_path, .. } => Some(original_path),
@@ -87,6 +105,8 @@ pub struct Status {
     pub merging: Option<String>,
     #[serde(default)]
     pub fetched: Option<String>,
+    #[serde(default)]
+    pub untracked_folded: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -187,10 +207,13 @@ fn parse_changed<'a>(fields: &mut Fields<'a>) -> Result<Changed<'a>> {
     })
 }
 fn untracked_entry(record: &str) -> Entry {
+    let listed = &record[UNTRACKED_PATH_START..];
+    let folder_path = listed.strip_suffix(git::PATH_SEPARATOR);
     Entry::Untracked {
-        path: record[UNTRACKED_PATH_START..].into(),
+        path: folder_path.unwrap_or(listed).into(),
         index: git::UNTRACKED.into(),
         worktree: git::UNTRACKED.into(),
+        folder: folder_path.is_some(),
     }
 }
 fn ordinary_entry(record: &str) -> Result<Entry> {
@@ -273,6 +296,19 @@ pub fn parse(bytes: &[u8]) -> Result<Status> {
 }
 const HEADER_PREFIX: &str = "# ";
 impl Status {
+    pub fn untracked_count(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|entry| entry.is_untracked())
+            .count()
+    }
+    pub fn untracked_folders(&self) -> BTreeSet<String> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.is_untracked_folder())
+            .map(|entry| entry.path().to_owned())
+            .collect()
+    }
     fn apply_header(&mut self, header: &str) {
         if let Some(value) = header.strip_prefix("branch.head ") {
             self.branch = value.into();

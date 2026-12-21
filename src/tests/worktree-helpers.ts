@@ -42,7 +42,13 @@ export const statuses: Record<string, Status> = {
     branch: 'fix',
     entries: [
       ...status.entries,
-      { kind: 'untracked', path: 'more.txt', index: '?', worktree: '?' },
+      {
+        kind: 'untracked',
+        path: 'more.txt',
+        index: '?',
+        worktree: '?',
+        folder: false,
+      },
     ],
   },
   '/wt/review': { ...status, branch: 'feature', entries: [] },

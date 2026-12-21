@@ -93,9 +93,7 @@ struct CountableFile<'a> {
     modified: SystemTime,
 }
 fn countable_file<'a>(entry: &'a Entry, paths: &mut Paths<'_>) -> Option<CountableFile<'a>> {
-    let Entry::Untracked { path, .. } = entry else {
-        return None;
-    };
+    let path = entry.untracked_file_path()?;
     let full = paths.resolve(path).ok()?;
     let metadata = std::fs::metadata(&full).ok()?;
     let limit = u64::try_from(size_limit(false)).unwrap_or(u64::MAX);

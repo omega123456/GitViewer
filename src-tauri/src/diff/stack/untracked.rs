@@ -147,9 +147,7 @@ fn is_regular_or_link(full: &Path) -> bool {
         .is_ok_and(|kind| kind.is_file() || kind.is_symlink())
 }
 fn worktree_file<'a>(entry: &'a Entry, paths: &mut Paths<'_>) -> Option<UntrackedFile<'a>> {
-    let Entry::Untracked { path, .. } = entry else {
-        return None;
-    };
+    let path = entry.untracked_file_path()?;
     let full = paths.resolve(path).ok().filter(|_| !controlled(path))?;
     if !is_regular_or_link(&full) {
         return None;

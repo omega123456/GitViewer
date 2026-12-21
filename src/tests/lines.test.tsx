@@ -64,7 +64,13 @@ const working = {
       index: '.',
       worktree: 'M',
     },
-    { kind: 'untracked' as const, path: 'new.txt', index: '?', worktree: '?' },
+    {
+      kind: 'untracked' as const,
+      path: 'new.txt',
+      index: '?',
+      worktree: '?',
+      folder: false,
+    },
     { kind: 'ordinary' as const, path: 'logo.png', index: '.', worktree: 'M' },
     {
       kind: 'unmerged' as const,

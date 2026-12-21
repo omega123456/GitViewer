@@ -11,7 +11,13 @@ import { State } from '../states/State';
 import { ChangesTree, type ChangesContext } from './ChangesTree';
 import { groupEntries, inSection } from './nodes';
 import { matchesPathFilter } from '../../lib/path-filter';
-import { addedInk, discardIcon, iconButton } from '../shared/styles';
+import {
+  addedInk,
+  discardIcon,
+  iconButton,
+  mutedLabel,
+} from '../shared/styles';
+import { UNTRACKED_FILE_LIMIT } from '../../lib/git';
 import { ViewAllButton } from '../shared/ViewAllButton';
 
 type Stack = 'staged' | 'unstaged';
@@ -142,6 +148,17 @@ interface GroupsView {
   groups: Groups;
   counts: GroupLineCounts;
 }
+function FoldedUntrackedNotice() {
+  const limit = UNTRACKED_FILE_LIMIT.toLocaleString('en');
+  return (
+    <p className={`px-2.5 pb-1 ${mutedLabel}`}>
+      More than {limit} untracked files. Untracked folders are shown collapsed.
+    </p>
+  );
+}
+function showsFoldedNotice(view: GroupsView, stack: Stack) {
+  return stack === 'unstaged' && view.context.status.untrackedFolded;
+}
 function StackTree({ view, stack }: { view: GroupsView; stack: Stack }) {
   const { context, groups, counts } = view;
   const entries = groups[stack];
@@ -160,6 +177,7 @@ function StackTree({ view, stack }: { view: GroupsView; stack: Stack }) {
       actions={
         <GroupActions context={context} stack={stack} entries={entries} />
       }
+      notice={showsFoldedNotice(view, stack) && <FoldedUntrackedNotice />}
     />
   );
 }

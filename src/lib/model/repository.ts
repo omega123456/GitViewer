@@ -14,7 +14,7 @@ interface EntryRecord {
   worktree: string;
 }
 export type Entry =
-  | (EntryRecord & { kind: 'untracked' })
+  | (EntryRecord & { kind: 'untracked'; folder: boolean })
   | (EntryRecord & { kind: 'ordinary' })
   | (EntryRecord & { kind: 'renamed'; originalPath: string; score: string })
   | (EntryRecord & {
@@ -33,6 +33,7 @@ export interface Status {
   conflicted: boolean;
   merging: string | null;
   fetched: string | null;
+  untrackedFolded: boolean;
 }
 export interface MergePreview {
   outcome: 'upToDate' | 'fastForward' | 'commit' | 'conflict';
