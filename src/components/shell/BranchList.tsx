@@ -1,35 +1,16 @@
-import type { ReactNode } from 'react';
-import { Popover } from 'radix-ui';
-import { Eraser, FolderPlus, Plus, Search } from 'lucide-react';
+import { Eraser, FolderPlus, Plus } from 'lucide-react';
 import { perform } from '../../lib/query';
 import { pruneBranches } from '../../lib/prune';
 import type { Branch } from '../../lib/types';
 import { runs } from '../../stores/activity';
 import { Button } from '../shared/Button';
 import { BusyIcon } from '../shared/BusyIcon';
-import { TextInput } from '../shared/TextInput';
-import { VirtualList } from '../shared/VirtualList';
-import {
-  dynamic,
-  flyout,
-  quietIcon,
-  searchBox,
-  searchInput,
-} from '../shared/styles';
-import { ErrorRetry, type RetryableQuery } from '../states/Errors';
-import {
-  filteredBranches,
-  listRows,
-  longestLabel,
-  shownWorktrees,
-  type BranchListContext,
-  type BranchListRow,
-} from './branch-rows';
+import { quietIcon } from '../shared/styles';
+import type { RetryableQuery } from '../states/Errors';
+import type { BranchListContext } from './branch-rows';
+import { BranchFlyoutContent } from './BranchFlyoutContent';
 import { BranchRow } from './BranchRow';
 import { WorktreeRow } from './WorktreeRow';
-
-const BRANCH_ROW_HEIGHT = 30;
-const LOCAL_BRANCHES = 'Local branches';
 
 export interface BranchListProps {
   context: BranchListContext;
@@ -62,50 +43,19 @@ function PruneButton({
     </Button>
   );
 }
-function HeadingRow({
-  heading,
-  children,
-}: {
-  heading: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex h-group items-center gap-2 px-2">
-      <h3 className="flex-1 text-label font-semibold text-muted dark:text-muted-dark">
-        {heading}
-      </h3>
-      {children}
-    </div>
+function pruneAction(heading: string, props: BranchListProps) {
+  if (heading !== 'Local branches') return null;
+  const tracked = props.query.data?.some(
+    (branch) => !branch.remote && branch.upstream,
   );
-}
-function ListRow({
-  row,
-  props,
-  tracked,
-}: {
-  row: BranchListRow;
-  props: BranchListProps;
-  tracked: boolean;
-}) {
-  const { context } = props;
-  if (row.kind === 'worktree')
-    return <WorktreeRow worktree={row.worktree} context={context} />;
-  if (row.kind === 'branch')
-    return <BranchRow branch={row.branch} context={context} />;
-  const prunable = row.heading === LOCAL_BRANCHES && tracked;
-  return (
-    <HeadingRow heading={row.heading}>
-      {prunable && (
-        <PruneButton context={context} switching={props.switching} />
-      )}
-    </HeadingRow>
-  );
+  if (!tracked) return null;
+  return <PruneButton context={props.context} switching={props.switching} />;
 }
 function ListFooter({ props }: { props: BranchListProps }) {
   const { context } = props;
   const prunable = context.worktrees.all.some((worktree) => worktree.prunable);
   return (
-    <div className="mt-2 flex gap-1.5 border-t border-line pt-2 dark:border-line-dark">
+    <>
       <Button
         variant="standard"
         disabled={context.disabled}
@@ -133,49 +83,25 @@ function ListFooter({ props }: { props: BranchListProps }) {
           Prune missing
         </Button>
       )}
-    </div>
-  );
-}
-function FilterField({ props }: { props: BranchListProps }) {
-  const label = props.context.worktrees.linked
-    ? 'Filter worktrees and branches'
-    : 'Filter branches';
-  return (
-    <label className={`mb-2 h-7 ${searchBox}`}>
-      <Search className="size-3.5 shrink-0 text-muted dark:text-muted-dark" />
-      <TextInput
-        aria-label={label}
-        className={searchInput}
-        placeholder={label}
-        value={props.filter}
-        onChange={(event) => props.onFilter(event.target.value)}
-      />
-    </label>
+    </>
   );
 }
 export function BranchList(props: BranchListProps) {
-  const { context, query, filter } = props;
-  const all = query.data ?? [];
-  const tracked = all.some((branch) => !branch.remote && branch.upstream);
-  const shown = shownWorktrees(context.worktrees, filter);
-  const rows = listRows(shown, filteredBranches(all, filter));
-  const longest = longestLabel(all, context.worktrees.all);
+  const { context } = props;
   return (
-    <Popover.Content
-      onPointerDownCapture={props.onPressInside}
-      align="start"
-      style={dynamic({ '--branches-name-width': `${longest}ch` })}
-      className={`z-30 flex h-96 w-branches flex-col p-2 ${flyout}`}
+    <BranchFlyoutContent
+      query={props.query}
+      filter={props.filter}
+      onFilter={props.onFilter}
+      worktrees={context.worktrees}
+      onPressInside={props.onPressInside}
+      renderBranch={(branch) => <BranchRow branch={branch} context={context} />}
+      renderWorktree={(worktree) => (
+        <WorktreeRow worktree={worktree} context={context} />
+      )}
+      headingAction={(heading) => pruneAction(heading, props)}
     >
-      <FilterField props={props} />
-      <ErrorRetry label="Could not load branches" query={query} />
-      <VirtualList
-        label="Branches"
-        items={rows}
-        height={BRANCH_ROW_HEIGHT}
-        render={(row) => <ListRow row={row} props={props} tracked={tracked} />}
-      />
       <ListFooter props={props} />
-    </Popover.Content>
+    </BranchFlyoutContent>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { ArrowLeftRight, CheckCircle2, ChevronDown } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 import { useActions } from '../../lib/actions';
 import { useBackend } from '../../lib/query';
 import type { Comparison, Status } from '../../lib/types';
@@ -8,8 +8,7 @@ import { useCurrentSelection, useSelection } from '../../stores/selection';
 import { Button } from '../shared/Button';
 import { ViewAllButton } from '../shared/ViewAllButton';
 import { CheckBox } from '../shared/CheckBox';
-import { TextInput } from '../shared/TextInput';
-import { field } from '../shared/styles';
+import { CompareRefPicker } from './CompareRefPicker';
 import { ErrorState } from '../states/Errors';
 import { State } from '../states/State';
 import { revisionTree } from './reveal';
@@ -112,49 +111,12 @@ export function SameRefState() {
     </State>
   );
 }
-interface PickerField {
-  label: string;
-  value: string;
-  key: 'compareBase' | 'compareTarget';
-  id?: string;
-}
-type ComparisonState = ReturnType<typeof useComparison>;
 interface CompareView {
   repo: string;
-  comparison: ComparisonState;
-  references: string;
+  comparison: ReturnType<typeof useComparison>;
 }
 function updateLayout(repo: string, patch: Partial<TabLayout>) {
   useLayout.getState().update(repo, patch);
-}
-function RefPicker({
-  view,
-  field: picked,
-}: {
-  view: CompareView;
-  field: PickerField;
-}) {
-  const { files, known } = view.comparison;
-  return (
-    <label className="flex cursor-pointer flex-col gap-0.5">
-      <span className="text-label font-semibold text-muted dark:text-muted-dark">
-        {picked.label}
-      </span>
-      <span className="relative">
-        <TextInput
-          id={picked.id}
-          list={view.references}
-          aria-invalid={Boolean(files.error) && !known(picked.value)}
-          className={`${field} h-7 pr-6 font-mono text-diff`}
-          value={picked.value}
-          onChange={(event) =>
-            updateLayout(view.repo, { [picked.key]: event.target.value })
-          }
-        />
-        <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-2.5 -translate-y-1/2 text-faint dark:text-faint-dark" />
-      </span>
-    </label>
-  );
 }
 function SwapButton({ view }: { view: CompareView }) {
   const { base, target } = view.comparison;
@@ -193,28 +155,31 @@ function MergeBaseToggle({ view }: { view: CompareView }) {
   );
 }
 function ComparePickers({ view }: { view: CompareView }) {
-  const { base, target, branches } = view.comparison;
+  const { base, target, branches, files, known } = view.comparison;
+  const invalid = (reference: string) =>
+    Boolean(files.error) && !known(reference);
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2.5 py-3 text-sm dark:border-line-dark">
-      <RefPicker
-        view={view}
-        field={{
-          label: 'Base',
-          value: base,
-          key: 'compareBase',
-          id: baseFieldId(view.repo),
-        }}
+      <CompareRefPicker
+        id={baseFieldId(view.repo)}
+        label="Base"
+        value={base}
+        invalid={invalid(base)}
+        query={branches}
+        onSelect={(reference) =>
+          updateLayout(view.repo, { compareBase: reference })
+        }
       />
       <SwapButton view={view} />
-      <RefPicker
-        view={view}
-        field={{ label: 'Compare', value: target, key: 'compareTarget' }}
+      <CompareRefPicker
+        label="Compare"
+        value={target}
+        invalid={invalid(target)}
+        query={branches}
+        onSelect={(reference) =>
+          updateLayout(view.repo, { compareTarget: reference })
+        }
       />
-      <datalist id={view.references}>
-        {branches.data?.map((branch) => (
-          <option key={branch.name} value={branch.name} />
-        ))}
-      </datalist>
       <MergeBaseToggle view={view} />
     </div>
   );
@@ -297,7 +262,6 @@ export function CompareSection({
   const view = {
     repo: repo,
     comparison: comparison,
-    references: scopeKey(repo, 'compare-references'),
   };
   useActions(scopeKey(repo, 'compare'), [
     {

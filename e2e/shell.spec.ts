@@ -227,14 +227,43 @@ for (const theme of THEMES) {
   test(`branch comparison ${theme}`, async ({ page }) => {
     await openScenario(page, '/?scenario=compare', theme);
     await page.getByRole('tab', { name: 'compare', exact: true }).click();
-    await expect(page.getByLabel('Base', { exact: true })).toHaveValue('main');
-    await expect(page.getByLabel('Compare', { exact: true })).toHaveValue(
-      'feature',
-    );
+    const base = page.getByRole('button', { name: 'Base', exact: true });
+    const target = page.getByRole('button', { name: 'Compare', exact: true });
+    await expect(base).toHaveText('main');
+    await expect(target).toHaveText('feature');
     await expect(page.getByText('1 files ·')).toBeVisible();
     await expect(page.getByText(/base → compare/)).toBeVisible();
+
+    const sidebar = page.getByRole('slider', { name: 'Resize sidebar' });
+    const minimum = await sidebar.getAttribute('aria-valuemin');
+    const sidebarPanel = page.getByRole('complementary');
+    await sidebar.dragTo(sidebarPanel, { targetPosition: { x: 0, y: 0 } });
+    await expect(sidebar).toHaveAttribute('aria-valuenow', minimum ?? '');
+
+    await base.press('Enter');
+    const picker = page.getByRole('dialog', { name: 'Choose base reference' });
+    await expect(
+      picker.getByRole('textbox', { name: 'Filter branches' }),
+    ).toBeFocused();
+    await expect(
+      picker.getByRole('button', { name: 'main', pressed: true }),
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: 'origin/first-release' }),
+    ).toBeVisible();
     const workspace = page.getByRole('complementary').locator('..');
     await expect(workspace).toHaveScreenshot(`compare-${theme}.png`);
+    await page.keyboard.press('Escape');
+    await expect(base).toBeFocused();
+
+    await target.click();
+    const targetPicker = page.getByRole('dialog', {
+      name: 'Choose compare reference',
+    });
+    await targetPicker
+      .getByRole('button', { name: 'feature', pressed: true })
+      .click();
+    await expect(targetPicker).toBeHidden();
     await page
       .getByRole('tree', { name: 'Changed files', exact: true })
       .getByRole('treeitem', { name: /app\.ts/ })

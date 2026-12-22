@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useTabs } from '../stores/tabs';
@@ -23,7 +17,10 @@ import {
   setup,
   shown,
 } from './workbench';
+import { activeTab, openProject, setupProject } from './worktree-helpers';
 
+const REVIEW_WORKTREE = '/wt/review';
+const HOTFIX_BRANCH = 'fix';
 const TWO_FILES = 2;
 const THREE_HIGHLIGHTS = 3;
 const COMPARE_ADDITIONS = 4;
@@ -64,13 +61,17 @@ function compareResponse(
   };
 }
 
-function setupBranchCompare() {
-  setup();
+function mockComparison() {
   mockCommand('default_branch', () => 'main');
-  mockCommand('branches', () => [...branches, branchFixture('island')]);
   mockCommand('compare_files', ({ base, mergeBase }) =>
     compareResponse(base, mergeBase),
   );
+}
+
+function setupBranchCompare() {
+  setup();
+  mockComparison();
+  mockCommand('branches', () => [...branches, branchFixture('island')]);
   useLayout.getState().update(repository.id, { compareTarget: 'feature' });
 }
 
@@ -126,19 +127,133 @@ async function openCompareTab() {
   return { user: user, stack: stack };
 }
 
-function setBaseBranch(value: string) {
-  fireEvent.change(screen.getByLabelText('Base'), {
-    target: { value: value },
-  });
+type User = ReturnType<typeof userEvent.setup>;
+
+function refTrigger(label: 'Base' | 'Compare') {
+  return screen.getByRole('button', { name: label });
 }
+
+function refSearch() {
+  return screen.getByRole('textbox', { name: 'Filter branches' });
+}
+
+function refList() {
+  return within(screen.getByLabelText('Branches'));
+}
+
+async function chooseBase(user: User, branch: string) {
+  await user.click(refTrigger('Base'));
+  await user.click(await refList().findByRole('button', { name: branch }));
+}
+
+async function typeBase(user: User, reference: string) {
+  await user.click(refTrigger('Base'));
+  await user.type(refSearch(), reference);
+  await user.click(screen.getByRole('button', { name: 'Use typed reference' }));
+}
+
+async function selectBaseWithKeyboard(user: User) {
+  const base = refTrigger('Base');
+  const initialComparisons = count('compare_files');
+  await user.keyboard('{Enter}');
+  expect(refSearch()).toHaveFocus();
+  expect(refSearch()).toHaveValue('');
+  expect(
+    refList().getByRole('heading', { name: 'Local branches' }),
+  ).toBeVisible();
+  expect(
+    refList().getByRole('heading', { name: 'Remote branches' }),
+  ).toBeVisible();
+  expect(
+    refList().getByRole('button', { name: 'main', pressed: true }),
+  ).toBeEnabled();
+  expect(refList().getByRole('button', { name: 'origin/main' })).toBeVisible();
+  expect(
+    refList().queryByRole('heading', { name: 'Worktrees' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'New branch' }),
+  ).not.toBeInTheDocument();
+
+  await user.type(refSearch(), HOTFIX_BRANCH);
+  expect(
+    refList().queryByRole('button', { name: 'main' }),
+  ).not.toBeInTheDocument();
+  expect(base).toHaveTextContent('main');
+  expect(count('compare_files')).toBe(initialComparisons);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(base).toHaveFocus());
+  expect(
+    screen.queryByRole('dialog', { name: 'Choose base reference' }),
+  ).not.toBeInTheDocument();
+
+  await user.keyboard(' ');
+  expect(refSearch()).toHaveValue('');
+  await user.type(refSearch(), HOTFIX_BRANCH);
+  await user.tab();
+  expect(refList().getByRole('button', { name: HOTFIX_BRANCH })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(base).toHaveTextContent(HOTFIX_BRANCH);
+  await waitFor(() => expect(base).toHaveFocus());
+}
+
+it('lists both kinds of branch and changes only the comparison in a linked worktree', async () => {
+  setupProject();
+  mockComparison();
+  mockCommand('branches', () => [
+    { ...branches[0], worktree: repository.id },
+    { ...branches[1], worktree: REVIEW_WORKTREE },
+    branchFixture(HOTFIX_BRANCH, { worktree: '/wt/hotfix' }),
+    branches[2],
+  ]);
+  const user = userEvent.setup();
+  await openProject();
+  await runAction(`worktree:${REVIEW_WORKTREE}`);
+  await runAction('compare', REVIEW_WORKTREE);
+  const base = refTrigger('Base');
+  await waitFor(() => expect(base).toHaveFocus());
+  await waitFor(() => expect(base).toHaveTextContent('main'));
+  const target = refTrigger('Compare');
+  expect(target).toHaveTextContent('feature');
+  await screen.findByRole('tree', { name: 'Changed files' });
+  await selectBaseWithKeyboard(user);
+
+  await user.click(target);
+  expect(refSearch()).toHaveValue('');
+  expect(
+    refList().getByRole('button', { name: 'feature', pressed: true }),
+  ).toBeEnabled();
+  expect(refList().getByRole('button', { name: 'main' })).toBeEnabled();
+  await user.click(refList().getByRole('button', { name: 'origin/main' }));
+  expect(target).toHaveTextContent('origin/main');
+  await waitFor(() =>
+    expect(callsFor('compare_files')).toContainEqual({
+      repo: REVIEW_WORKTREE,
+      base: HOTFIX_BRANCH,
+      target: 'origin/main',
+      mergeBase: true,
+    }),
+  );
+  expect(activeTab().view).toBe(REVIEW_WORKTREE);
+  expect(count('branch_switch')).toBe(0);
+  expect(count('smart_checkout')).toBe(0);
+
+  await user.click(target);
+  await user.click(screen.getByRole('button', { name: 'Reset to default' }));
+  expect(target).toHaveTextContent('feature');
+  await user.click(base);
+  await user.click(screen.getByRole('button', { name: 'Reset to default' }));
+  expect(base).toHaveTextContent('main');
+  expect(useLayout.getState().tabs[repository.id]?.compareBase ?? '').toBe('');
+});
 
 it('compares two branches from the sidebar, swaps them, and reads diffs against the resolved base', async () => {
   const { user, stack } = await openCompareTab();
   await within(stack).findByRole('button', { name: /app\.ts/ });
   const header = within(stack).getByRole('banner');
   expect(header).toHaveTextContent('2 files · +6 −1');
-  expect(await screen.findByLabelText('Base')).toHaveValue('main');
-  expect(screen.getByLabelText('Compare')).toHaveValue('feature');
+  expect(refTrigger('Base')).toHaveTextContent('main');
+  expect(refTrigger('Compare')).toHaveTextContent('feature');
   expect(calls).toContainEqual({
     command: 'compare_files',
     args: {
@@ -149,8 +264,8 @@ it('compares two branches from the sidebar, swaps them, and reads diffs against 
     },
   });
   await user.click(screen.getByLabelText('Swap base and compare branches'));
-  expect(screen.getByLabelText('Base')).toHaveValue('feature');
-  expect(screen.getByLabelText('Compare')).toHaveValue('main');
+  expect(refTrigger('Base')).toHaveTextContent('feature');
+  expect(refTrigger('Compare')).toHaveTextContent('main');
   await user.click(screen.getByLabelText('Since branches diverged'));
   await waitFor(() =>
     expect(calls).toContainEqual({
@@ -191,7 +306,7 @@ it('handles identical, invalid, and disjoint branch comparisons and remembers st
   const { user } = await openCompareTab();
   await user.click(screen.getByLabelText('Swap base and compare branches'));
   await user.click(screen.getByLabelText('Since branches diverged'));
-  setBaseBranch('main');
+  await chooseBase(user, 'main');
   expect(await screen.findAllByText('Nothing to compare')).toHaveLength(
     TWO_FILES,
   );
@@ -200,17 +315,11 @@ it('handles identical, invalid, and disjoint branch comparisons and remembers st
       (args) => args.base === 'main' && args.target === 'main',
     ),
   ).toHaveLength(0);
-  setBaseBranch('isl');
+  await typeBase(user, 'isl');
   await waitFor(() =>
-    expect(screen.getByLabelText('Base')).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    ),
+    expect(refTrigger('Base')).toHaveAttribute('aria-invalid', 'true'),
   );
-  expect(screen.getByLabelText('Compare')).not.toHaveAttribute(
-    'aria-invalid',
-    'true',
-  );
+  expect(refTrigger('Compare')).not.toHaveAttribute('aria-invalid', 'true');
   expect(screen.queryByText(/Needed a single/)).not.toBeInTheDocument();
   expect(
     within(screen.getByRole('tree', { name: 'Changed files' })).getByRole(
@@ -219,7 +328,7 @@ it('handles identical, invalid, and disjoint branch comparisons and remembers st
     ),
   ).toBeVisible();
   await user.click(screen.getByLabelText('Since branches diverged'));
-  setBaseBranch('island');
+  await chooseBase(user, 'island');
   expect(await screen.findAllByText(/no common commit/)).toHaveLength(
     TWO_FILES,
   );
@@ -232,13 +341,13 @@ it('handles identical, invalid, and disjoint branch comparisons and remembers st
   ).findByRole('treeitem', { name: /app\.ts/ });
   await user.click(screen.getByRole('tab', { name: 'working tree' }));
   await user.click(screen.getByRole('tab', { name: 'compare' }));
-  expect(screen.getByLabelText('Base')).toHaveValue('island');
+  expect(refTrigger('Base')).toHaveTextContent('island');
   await runAction('branches');
   await user.click(await screen.findByTitle('Compare with feature'));
-  expect(screen.getByLabelText('Base')).toHaveValue('feature');
-  expect(screen.getByLabelText('Compare')).toHaveValue('main');
+  expect(refTrigger('Base')).toHaveTextContent('feature');
+  expect(refTrigger('Compare')).toHaveTextContent('main');
   await runAction('swap-compare');
-  expect(screen.getByLabelText('Base')).toHaveValue('main');
+  expect(refTrigger('Base')).toHaveTextContent('main');
   await runAction('history');
   await runAction('compare');
   expect(useLayout.getState().tabs[repository.id].mode).toBe('compare');

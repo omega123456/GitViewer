@@ -7,6 +7,7 @@ import type {
   UpdateSnapshot,
 } from '../src/lib/types';
 import {
+  branchFixture,
   diff,
   gapped,
   gappedText,
@@ -229,6 +230,22 @@ function buildScenario(overrides: ScenarioOverrides = {}): ScenarioConfig {
   };
 }
 
+function buildCompareScenario(): ScenarioConfig {
+  const scenario = buildScenario({
+    status: { ...createBaseStatus(), branch: 'feature' },
+  });
+  return {
+    ...scenario,
+    staticCommands: {
+      ...scenario.staticCommands,
+      branches: [
+        ...buildBranches(false),
+        branchFixture('origin/first-release', { remote: true }),
+      ],
+    },
+  };
+}
+
 function buildImageScenario(): ScenarioConfig {
   const scenarioStatus = createBaseStatus();
   const scenarioDiff = structuredClone(diff);
@@ -325,9 +342,7 @@ export function buildMockBundle(): MockBundle {
     scenarios: {
       default: buildScenario(),
       ai: buildAiScenario(),
-      compare: buildScenario({
-        status: { ...createBaseStatus(), branch: 'feature' },
-      }),
+      compare: buildCompareScenario(),
       context: buildScenario({ diff: { ...structuredClone(diff), ...gapped } }),
       merge: buildMergeScenario(),
       image: buildImageScenario(),
