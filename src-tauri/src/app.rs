@@ -7,6 +7,7 @@ const MAIN_WINDOW: &str = "main";
 const STATUS_CHANGED: &str = "repo://status-changed";
 const HEAD_CHANGED: &str = "repo://head-changed";
 const FILES_CHANGED: &str = "repo://files-changed";
+const FILES_INDEXED: &str = "repo://files-indexed";
 const CLOSED: &str = "repo://closed";
 
 pub fn main_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
@@ -23,6 +24,9 @@ pub fn emit_head_changed<R: Runtime>(app: &AppHandle<R>, repo: &str) -> Result<(
 }
 pub fn emit_files_changed<R: Runtime>(app: &AppHandle<R>, repo: &str) -> Result<()> {
     emit_repo_event(app, FILES_CHANGED, repo)
+}
+pub fn emit_files_indexed<R: Runtime>(app: &AppHandle<R>, repo: &str) -> Result<()> {
+    emit_repo_event(app, FILES_INDEXED, repo)
 }
 pub fn emit_closed<R: Runtime>(app: &AppHandle<R>, repo: &str) -> Result<()> {
     emit_repo_event(app, CLOSED, repo)

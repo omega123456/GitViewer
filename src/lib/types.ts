@@ -194,6 +194,7 @@ export interface Events {
   'repo://status-changed': RepoArgs;
   'repo://head-changed': RepoArgs;
   'repo://files-changed': RepoArgs;
+  'repo://files-indexed': RepoArgs;
   'settings://changed': null;
   'sync://progress': RepoArgs & { message: string; done: boolean };
 }

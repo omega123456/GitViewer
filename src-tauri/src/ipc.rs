@@ -2,7 +2,8 @@ use crate::{
     actions::{self, FilesAction},
     ai,
     app::{
-        emit_head_changed, emit_status_changed, open_in_system, show_edit_menu, write_clipboard,
+        emit_files_indexed, emit_head_changed, emit_status_changed, open_in_system, show_edit_menu,
+        write_clipboard,
     },
     branch::{self, NewBranch, ProgressTarget},
     diff::{self, DiffRef, DiffSource, Endpoints, HunkRequest, ReadOptions, Side, stack::StackRef},
@@ -10,7 +11,7 @@ use crate::{
     error::{Error, Result},
     git, history, lifecycle, lines, logging,
     repo::{self, Registry, Repository},
-    search::{self, FileSearch},
+    search::{self, FileSearch, FileSearchResult, index::Refresh},
     session, settings,
     stash::{self, ApplyOptions},
     status::Status,
@@ -19,7 +20,10 @@ use crate::{
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
+use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime};
+
+const FILE_INDEX_REFRESH_PAUSE: Duration = Duration::from_secs(1);
 
 fn string<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
     args.get(key)
@@ -349,6 +353,29 @@ async fn repository_command<R: Runtime>(call: &Call<'_, R>) -> Result<Box<RawVal
     }
     Err(Error::refused(format!("Unknown command: {}", call.command)))
 }
+async fn search_files<R: Runtime>(call: &Call<'_, R>) -> Result<FileSearchResult> {
+    let search = file_search(call.args);
+    let found = search::files(call.repo, search).await?;
+    if let Some(refresh) = Refresh::claim(call.repo, search.ignored) {
+        let app = call.app.clone();
+        let id = call.id.to_owned();
+        tauri::async_runtime::spawn(refresh_file_index(app, id, refresh));
+    }
+    Ok(found)
+}
+
+async fn refresh_file_index<R: Runtime>(app: AppHandle<R>, id: String, refresh: Refresh) {
+    if let Err(error) = refresh.run().await {
+        tracing::warn!(category = error.category, "File index refresh failed");
+        return;
+    }
+    let _ = emit_files_indexed(&app, &id);
+    tokio::time::sleep(FILE_INDEX_REFRESH_PAUSE).await;
+    if refresh.release().outdated_again {
+        let _ = emit_files_indexed(&app, &id);
+    }
+}
+
 async fn working_tree_command<R: Runtime>(call: &Call<'_, R>) -> Result<Option<Box<RawValue>>> {
     let Call {
         app,
@@ -362,7 +389,7 @@ async fn working_tree_command<R: Runtime>(call: &Call<'_, R>) -> Result<Option<B
         "status" => raw(&repo.snapshot().await?),
         "line_stats" => raw(&lines::working(repo).await?),
         "tree" => raw(&tree::list(repo, path).await?),
-        "files_search" => raw(&search::files(repo, file_search(args)).await?),
+        "files_search" => raw(&search_files(call).await?),
         "file_read" => raw(&edit::read(repo, path)?),
         "file_write" => raw(&edit::write(repo, path, save(args)?)?),
         "files_action" => raw(&actions::files(

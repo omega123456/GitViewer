@@ -3,12 +3,14 @@ mod glob;
 pub mod index;
 mod prefilter;
 mod query;
+mod rules;
 mod signature;
 mod structured;
 mod ticket;
+mod walk;
 
 use crate::{error::Result, repo::Repo};
-use index::IndexedFiles;
+use index::{IndexedFiles, Request};
 use query::SearchQuery;
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -46,7 +48,11 @@ struct Budget {
 
 pub async fn files(repo: &Repo, search: FileSearch<'_>) -> Result<FileSearchResult> {
     let ticket = repo.file_index.issue_ticket();
-    let files = repo.file_index.snapshot(&repo.root, search.ignored).await?;
+    let request = Request {
+        ignored: search.ignored,
+        ticket: &ticket,
+    };
+    let files = repo.file_index.snapshot(repo, request).await?;
     let query = query::parse(search.query);
     let limit = bounded_limit(search.limit);
     let budget = Budget { limit, ticket };

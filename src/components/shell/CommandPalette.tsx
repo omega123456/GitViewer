@@ -14,6 +14,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Eye, EyeOff, Search } from 'lucide-react';
 import { useActionRegistry } from '../../lib/actions';
 import { useDebouncedValue } from '../../lib/debounce';
+import { FILE_ROW_LIMIT, useIgnoredPreference } from '../../lib/file-search';
 import type { FuzzyMatch } from '../../lib/fuzzy';
 import { handleKeyByTable } from '../../lib/keyboard';
 import type { FileSearchResult } from '../../lib/types';
@@ -57,15 +58,9 @@ const modes = {
     noun: 'open repository',
   },
 };
-const rowLimit = 50;
 const SEARCH_DEBOUNCE_MS = 40;
 const noMatches: FuzzyMatch<string>[] = [];
 type ModeCopy = (typeof modes)[PaletteMode];
-function useIgnoredPreference() {
-  const preference = usePalette((state) => state.ignored);
-  const settings = useBackend('settings_get', {});
-  return preference ?? settings.data?.searchIgnoredFiles ?? false;
-}
 function useSearchText(query: string) {
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const typing = query.trim() !== '';
@@ -85,7 +80,7 @@ function useFileMatches(repo: string, query: string) {
   const listing = open && mode === 'files';
   const searchText = useSearchText(query);
   const search = useFileSearch(
-    { repo: repo, query: searchText, ignored: ignored, limit: rowLimit },
+    { repo: repo, query: searchText, ignored: ignored, limit: FILE_ROW_LIMIT },
     listing,
   );
   const status = useBackend('status', { repo }, listing);

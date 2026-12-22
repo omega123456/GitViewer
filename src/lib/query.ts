@@ -59,13 +59,22 @@ const RETRY_AT_ONCE = 0;
 function isSuperseded(error: unknown) {
   return normalizeError(error).category === SUPERSEDED;
 }
-export function useFileSearch(
-  args: Commands['files_search']['args'],
-  enabled: boolean,
-) {
-  return useQuery({
+type FileSearchArgs = Commands['files_search']['args'];
+function fileSearchQuery(args: FileSearchArgs) {
+  return {
     queryKey: queryKey('files_search', args),
     queryFn: () => invoke('files_search', args),
+  };
+}
+export function warmFileSearch(args: FileSearchArgs) {
+  return client.ensureQueryData({
+    ...fileSearchQuery(args),
+    gcTime: Infinity,
+  });
+}
+export function useFileSearch(args: FileSearchArgs, enabled: boolean) {
+  return useQuery({
+    ...fileSearchQuery(args),
     enabled: enabled,
     placeholderData: keepPreviousData,
     gcTime: SEARCH_CACHE_MS,
@@ -142,11 +151,15 @@ function refreshesOnStatus(key: readonly unknown[]) {
   return !isImmutableDiff(key);
 }
 type RepoEvent =
-  'repo://status-changed' | 'repo://head-changed' | 'repo://files-changed';
+  | 'repo://status-changed'
+  | 'repo://head-changed'
+  | 'repo://files-changed'
+  | 'repo://files-indexed';
 const refreshRules: Record<RepoEvent, (key: readonly unknown[]) => boolean> = {
   'repo://status-changed': refreshesOnStatus,
   'repo://head-changed': () => true,
   'repo://files-changed': (key) => listings.includes(keyCommand(key)),
+  'repo://files-indexed': (key) => keyCommand(key) === 'files_search',
 };
 function refreshRepository(name: RepoEvent, repo: string) {
   void client.invalidateQueries({
@@ -254,6 +267,8 @@ const eventHandlers: EventHandlers = {
   },
   'repo://files-changed': ({ repo }) =>
     refreshRepository('repo://files-changed', repo),
+  'repo://files-indexed': ({ repo }) =>
+    refreshRepository('repo://files-indexed', repo),
 };
 export function handleEvent<K extends keyof Events>(
   name: K,
@@ -268,6 +283,7 @@ export async function connectEvents() {
     'repo://status-changed',
     'repo://head-changed',
     'repo://files-changed',
+    'repo://files-indexed',
     'settings://changed',
     'sync://progress',
   ];

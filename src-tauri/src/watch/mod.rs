@@ -1,5 +1,6 @@
 use crate::{
     error::Result,
+    fs::worktree_path,
     git,
     lock::lock_recovering,
     repo::{Repo, Repository},
@@ -10,7 +11,7 @@ use notify_debouncer_full::{
 };
 use std::{
     collections::BTreeSet,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Weak},
     time::Duration,
@@ -41,26 +42,11 @@ fn debouncer(
     )?)
 }
 
-fn relative(root: &Path, path: &Path) -> Option<String> {
-    let parts = path
-        .strip_prefix(root)
-        .ok()?
-        .components()
-        .map(|component| match component {
-            Component::Normal(part) => part
-                .to_str()
-                .filter(|part| !part.eq_ignore_ascii_case(git::DOT_GIT)),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()?;
-    (!parts.is_empty()).then(|| parts.join(git::PATH_SEPARATOR))
-}
-
 pub fn ignored_only(root: &Path, events: &[DebouncedEvent]) -> bool {
     let paths = events
         .iter()
         .flat_map(|event| &event.paths)
-        .map(|path| relative(root, path))
+        .map(|path| worktree_path(root, path))
         .collect::<Option<BTreeSet<_>>>();
     let Some(paths) = paths.filter(|paths| !paths.is_empty()) else {
         return false;

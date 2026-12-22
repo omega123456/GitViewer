@@ -5,6 +5,7 @@ import type { SettingsResponse } from '../../lib/types';
 import { fetchIntervals } from '../../lib/intervals';
 import { reportAppError } from '../../lib/ipc';
 import { scheduleAutoFetch } from '../../lib/fetch-schedule';
+import { useWarmFileSearch } from '../../lib/file-search';
 import { folderName } from '../../lib/paths';
 import { mica } from '../../lib/platform';
 import { useActiveTab, useActiveView, useTabs } from '../../stores/tabs';
@@ -65,6 +66,7 @@ export function AppShell({ settings, version }: ShellProps) {
   const dark = useDark();
   const compact = useCompact();
   useWindowTitle(shownTab?.name);
+  useWarmFileSearch(view);
   const every = fetchIntervals[settings.autoFetchInterval].every;
   useEffect(() => scheduleAutoFetch(every), [every]);
   return (

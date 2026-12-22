@@ -1,6 +1,6 @@
 use super::support::{
-    Polling, base, command, counted, fixture, poll_until, stop_tracing_git_events, trace_file,
-    trace_git_events,
+    Polling, base, command, counted, fixture, no_nudge, poll_until, stop_tracing_git_events,
+    trace_file, trace_git_events,
 };
 use gitviewer_lib::{blob, error::Error, ipc, media, repo::Registry};
 use serde_json::{Value, json};
@@ -523,6 +523,31 @@ fn counter(app: &tauri::App<tauri::test::MockRuntime>, name: &str) -> Arc<Mutex<
 }
 fn read(count: &Arc<Mutex<usize>>) -> usize {
     *count.lock().unwrap()
+}
+
+#[tokio::test]
+async fn a_search_on_an_outdated_list_announces_the_refreshed_one() {
+    let (dir, handle) = fixture().await;
+    base(&handle).await;
+    let app = app();
+    let info = call(&app, "repo_open", json!({"path":dir.path()})).await;
+    let id = info["id"].as_str().unwrap();
+    let search = json!({"repo":id,"query":"added","ignored":true});
+    assert_eq!(
+        call(&app, "files_search", search.clone()).await["total"],
+        json!(0)
+    );
+    let indexed = counter(&app, "repo://files-indexed");
+    std::fs::write(dir.path().join("added.txt"), "added").unwrap();
+    let repo = app.state::<Registry>().get(id).await.unwrap();
+    repo.file_index.mark_stale_all();
+    call(&app, "files_search", search.clone()).await;
+    let polling = Polling {
+        limit: Duration::from_secs(4),
+        period: Duration::from_millis(20),
+    };
+    poll_until(polling, || read(&indexed) != 0, no_nudge).await;
+    assert_eq!(call(&app, "files_search", search).await["total"], json!(1));
 }
 
 struct PatchFixture {

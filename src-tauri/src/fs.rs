@@ -1,7 +1,7 @@
-use crate::git::NUL_BYTE;
+use crate::git::{DOT_GIT, NUL_BYTE, PATH_SEPARATOR};
 use std::{
     io::{ErrorKind, Result},
-    path::Path,
+    path::{Component, Path},
 };
 
 fn absent_as<Value>(result: Result<Value>, absent: Value) -> Result<Value> {
@@ -29,6 +29,22 @@ pub fn is_binary(bytes: &[u8]) -> bool {
 }
 pub fn count_lines(text: &str) -> usize {
     text.lines().count()
+}
+fn worktree_part(component: Component<'_>) -> Option<&str> {
+    let Component::Normal(part) = component else {
+        return None;
+    };
+    part.to_str()
+        .filter(|part| !part.eq_ignore_ascii_case(DOT_GIT))
+}
+pub fn worktree_path(root: &Path, path: &Path) -> Option<String> {
+    let parts = path
+        .strip_prefix(root)
+        .ok()?
+        .components()
+        .map(worktree_part)
+        .collect::<Option<Vec<_>>>()?;
+    (!parts.is_empty()).then(|| parts.join(PATH_SEPARATOR))
 }
 pub fn file_name_of(path: &Path) -> String {
     path.file_name()
