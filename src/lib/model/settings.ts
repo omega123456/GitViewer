@@ -34,6 +34,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   density: 'compact' | 'comfortable';
   diffMode: 'split' | 'unified';
+  wordWrap: boolean;
   updateCheckInterval: '1h' | '5h' | '1d' | '7d' | 'off';
   installUpdateOnQuit: boolean;
   searchIgnoredFiles: boolean;

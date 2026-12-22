@@ -252,16 +252,16 @@ it('opens replace with Ctrl+H from the editor and keeps it for history elsewhere
   expect(useLayout.getState().tabs[repository.id]?.mode).toBe('history');
 });
 
-it('wraps lines from the button and Alt+Z and shares the setting with the diff', async () => {
+it('wraps lines by default, toggles from the button and Alt+Z, and shares the state with the diff', async () => {
   setupEditor();
   mountEditor();
   const { user, view } = await startEditing();
   const button = screen.getByTitle('Word wrap');
-  expect(button).toHaveAttribute('aria-pressed', 'false');
-  expect(view.dom.querySelector('.cm-lineWrapping')).toBeNull();
-  await user.click(button);
   expect(button).toHaveAttribute('aria-pressed', 'true');
   expect(view.dom.querySelector('.cm-lineWrapping')).not.toBeNull();
+  await user.click(button);
+  expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(view.dom.querySelector('.cm-lineWrapping')).toBeNull();
   act(() => {
     fireEvent.keyDown(view.contentDOM, {
       key: 'z',
@@ -270,13 +270,13 @@ it('wraps lines from the button and Alt+Z and shares the setting with the diff',
       altKey: true,
     });
   });
-  expect(button).toHaveAttribute('aria-pressed', 'false');
-  expect(view.dom.querySelector('.cm-lineWrapping')).toBeNull();
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(view.dom.querySelector('.cm-lineWrapping')).not.toBeNull();
   await user.click(button);
   await user.click(screen.getByRole('button', { name: 'Diff' }));
   expect(await screen.findByTitle('Word wrap')).toHaveAttribute(
     'data-state',
-    'on',
+    'off',
   );
 });
 

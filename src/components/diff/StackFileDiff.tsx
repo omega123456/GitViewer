@@ -281,6 +281,7 @@ function buildStackFileStates({
       version: model.version,
       rows: model.diffFile.rows,
       split: model.diffFile.split,
+      wrap: pane.settings.wordWrap,
       tokens: model.tokens,
       marked: model.marked,
       disabled: pane.disabled,

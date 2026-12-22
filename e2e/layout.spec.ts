@@ -52,6 +52,7 @@ test('large diffs keep a bounded DOM while scrolling', async ({ page }) => {
   await expect(
     page.getByText('const row0 = 0;', { exact: true }).first(),
   ).toBeVisible();
+  await page.getByTitle('Word wrap').click();
   const viewer = page.getByLabel('Diff viewer');
   expect(await viewer.locator('code').count()).toBeLessThan(
     MAX_RENDERED_CODE_LINES,
@@ -154,6 +155,30 @@ test('stacked split columns fit the width of the all-changes pane', async ({
   expect(await before.evaluate(elementOverflowsWidth)).toBe(true);
   expect(await after.evaluate(elementOverflowsWidth)).toBe(false);
 });
+
+for (const stacked of [false, true]) {
+  test(`a long line wraps inside the ${stacked ? 'all-changes pane' : 'diff viewer'} by default`, async ({
+    page,
+  }) => {
+    await openScenario(page, '/?scenario=long-wrapped');
+    await selectChange(page, 'app.ts');
+    if (stacked)
+      await page
+        .getByRole('button', { name: 'All changes', exact: true })
+        .click();
+    const pane = page.getByRole('region', {
+      name: stacked ? 'All changes' : 'Diff viewer',
+      exact: true,
+    });
+    const surface = pane.locator('[data-diff]').first();
+    await expect(surface).toBeVisible();
+    expect(await surface.evaluate(elementOverflowsWidth)).toBe(false);
+    const rowHeights = await surface
+      .locator('code')
+      .evaluateAll((lines) => lines.map((line) => line.clientHeight));
+    expect(Math.max(...rowHeights)).toBeGreaterThan(Math.min(...rowHeights));
+  });
+}
 
 test('tree icons keep their size in a narrow sidebar', async ({ page }) => {
   await openScenario(page, '/');

@@ -11,12 +11,13 @@ import { useSelection, selectionOf } from '../stores/selection';
 import { useDiffView } from '../stores/diff-view';
 import { mockCommand } from './harness';
 import { workers } from './setup';
-import { repository } from './fixtures';
+import { repository, unwrappedSettings } from './fixtures';
 import {
   blameLines,
   markdownDiff,
   mountApp,
   renderFile,
+  renderStack,
   rows,
   runAction,
   setup,
@@ -108,13 +109,11 @@ it('offers Rendered only for Markdown and keeps it exclusive with blame', async 
   expect(screen.queryByRole('button', { name: /Rendered/ })).toBeNull();
   mockCommand('diff', () => markdownDiff([{ kind: 'add', content: '# Doc' }]));
   await act(async () => {
-    useSelection
-      .getState()
-      .select(repository.id, {
-        path: 'README.md',
-        source: 'unstaged',
-        blame: true,
-      });
+    useSelection.getState().select(repository.id, {
+      path: 'README.md',
+      source: 'unstaged',
+      blame: true,
+    });
   });
   await runAction('rendered');
   const selected = selectionOf(repository.id, 'working');
@@ -209,4 +208,37 @@ it('searches the blame lines and closes from its button', async () => {
   ).toEqual(['first']);
   await user.click(screen.getByRole('button', { name: 'Close find' }));
   expect(screen.queryByRole('search')).toBeNull();
+});
+
+it('wraps a diff from the setting until the toolbar overrides it for that file', async () => {
+  setup();
+  const user = userEvent.setup();
+  const view = renderFile({ path: 'src/app.ts', source: 'unstaged' });
+  const button = await screen.findByTitle('Word wrap');
+  expect(button).toHaveAttribute('data-state', 'on');
+  expect(await screen.findByLabelText('Diff content')).toBeVisible();
+  await user.click(button);
+  expect(button).toHaveAttribute('data-state', 'off');
+  expect(screen.getByLabelText('Previous version')).toBeVisible();
+  view.unmount();
+  renderFile({ path: 'src/app.ts', source: 'unstaged' }, unwrappedSettings);
+  expect(await screen.findByTitle('Word wrap')).toHaveAttribute(
+    'data-state',
+    'off',
+  );
+  expect(screen.getByLabelText('Previous version')).toBeVisible();
+});
+
+it('wraps the stacked diffs from the setting', async () => {
+  setup();
+  const wrapped = await renderStack();
+  await waitFor(() =>
+    expect(wrapped.querySelector('[data-diff]')).not.toBeNull(),
+  );
+  expect(within(wrapped).queryByLabelText('Previous version')).toBeNull();
+  wrapped.unmount();
+  const unwrapped = await renderStack('commit', unwrappedSettings);
+  expect(
+    await within(unwrapped).findByLabelText('Previous version'),
+  ).toBeVisible();
 });

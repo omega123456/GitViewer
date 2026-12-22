@@ -49,6 +49,7 @@ fn persistence_handles_missing_corrupt_and_unwritable_files() {
         theme: "dark".into(),
         density: "compact".into(),
         diff_mode: "unified".into(),
+        word_wrap: false,
         ..Default::default()
     };
     settings::write(&settings_path, preferences.clone()).unwrap();

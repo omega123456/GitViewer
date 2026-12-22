@@ -250,12 +250,17 @@ function registerDiffActions({
     toggleFull: resources.expansion.toggleFull,
   });
 }
+function useWordWrap(enabledByDefault: boolean) {
+  const [override, setOverride] = useState<boolean | null>(null);
+  const wrap = override ?? enabledByDefault;
+  const toggleWrap = useCallback(() => setOverride(!wrap), [wrap]);
+  return { wrap, toggleWrap };
+}
 function useSelectedDiffState(props: SelectedDiffProps) {
   const { repo, selection, settings, disabled } = props;
   const [overrideLimit, setOverride] = useState(false);
-  const [wrap, setWrap] = useState(false);
+  const { wrap, toggleWrap } = useWordWrap(settings.wordWrap);
   const [whitespace, setWhitespace] = useState(false);
-  const toggleWrap = useCallback(() => setWrap((value) => !value), []);
   const toggleWhitespace = () => setWhitespace((value) => !value);
   const resources = useSelectedDiffResources({
     repo,

@@ -9,6 +9,7 @@ const defaults: SettingsResponse = {
   theme: 'system',
   density: 'comfortable',
   diffMode: 'split',
+  wordWrap: true,
   updateCheckInterval: '1d',
   installUpdateOnQuit: true,
   searchIgnoredFiles: false,

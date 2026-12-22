@@ -89,6 +89,7 @@ export interface StackFileBodyState {
   version: number;
   rows: Row[];
   split: boolean;
+  wrap: boolean;
   tokens: Tokens;
   marked: Found | undefined;
   disabled: boolean;
@@ -128,7 +129,7 @@ function StackFileContent({
       found={state.marked}
       rows={state.rows}
       diff={data}
-      display={{ split: state.split, wrap: false, whitespace: false }}
+      display={{ split: state.split, wrap: state.wrap, whitespace: false }}
       tokens={state.tokens}
       controls={{
         source: selection.source,

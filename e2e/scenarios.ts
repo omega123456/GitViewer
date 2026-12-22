@@ -253,7 +253,7 @@ function buildMarkdownScenario(): ScenarioConfig {
   return buildScenario({ status: scenarioStatus, diff: scenarioDiff });
 }
 
-function buildLongScenario(): ScenarioConfig {
+function buildLongScenario(wordWrap: boolean): ScenarioConfig {
   const scenarioDiff = structuredClone(diff);
   scenarioDiff.hunks[0].lines = scenarioDiff.hunks[0].lines.map(
     (line, index) => ({
@@ -261,7 +261,10 @@ function buildLongScenario(): ScenarioConfig {
       content: index === 1 ? LONG_CHECKSUM_LINE : line.content,
     }),
   );
-  return buildScenario({ diff: scenarioDiff });
+  return buildScenario({
+    diff: scenarioDiff,
+    settings: { ...createBaseSettings(), wordWrap: wordWrap },
+  });
 }
 
 function buildStackScrollScenario(): ScenarioConfig {
@@ -329,7 +332,8 @@ export function buildMockBundle(): MockBundle {
       merge: buildMergeScenario(),
       image: buildImageScenario(),
       markdown: buildMarkdownScenario(),
-      long: buildLongScenario(),
+      long: buildLongScenario(false),
+      'long-wrapped': buildLongScenario(true),
       scale: buildScenario({ generatedLineCount: SCALE_LINE_COUNT }),
       'stack-scroll': buildStackScrollScenario(),
       worktrees: buildScenario({ linked: true }),

@@ -318,6 +318,7 @@ fn old_settings_receive_update_defaults_and_invalid_intervals_are_rejected() {
     let settings: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
     assert_eq!(settings.update_check_interval, "1d");
     assert!(settings.install_update_on_quit);
+    assert!(settings.word_wrap);
     assert_eq!(settings.auto_fetch_interval, "off");
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.json");

@@ -4,7 +4,13 @@ import { expect, it } from 'vitest';
 import { useSelection } from '../stores/selection';
 import { useDiffView } from '../stores/diff-view';
 import { calls, callsFor, dialog, mockCommand } from './harness';
-import { diff, gapped, gappedText, repository } from './fixtures';
+import {
+  diff,
+  gapped,
+  gappedText,
+  repository,
+  unwrappedSettings,
+} from './fixtures';
 import {
   commit,
   count,
@@ -54,7 +60,7 @@ it('labels every gap from the hunk headers until a gap is opened', async () => {
 it('reveals twenty lines per step and fetches the file text once', async () => {
   setupGaps();
   const user = userEvent.setup();
-  renderFile({ path: 'src/app.ts', source: 'unstaged' });
+  renderFile({ path: 'src/app.ts', source: 'unstaged' }, unwrappedSettings);
   await user.click(
     await screen.findByLabelText('Show 20 more lines below hunk 2'),
   );
@@ -118,7 +124,7 @@ it('explains a file too large to expand', async () => {
 it('spans split columns with one labelled row', async () => {
   setupGaps();
   useDiffView.getState().setMode('split');
-  renderFile({ path: 'src/app.ts', source: 'unstaged' });
+  renderFile({ path: 'src/app.ts', source: 'unstaged' }, unwrappedSettings);
   expect(await screen.findAllByText('13 hidden lines')).toHaveLength(1);
   expect(screen.getByLabelText('Previous version')).toContainElement(
     screen.getByText('13 hidden lines'),
@@ -128,7 +134,7 @@ it('spans split columns with one labelled row', async () => {
 it('keeps a text selection in the left column instead of focusing the scroller', async () => {
   setup();
   useDiffView.getState().setMode('split');
-  renderFile({ path: 'src/app.ts', source: 'unstaged' });
+  renderFile({ path: 'src/app.ts', source: 'unstaged' }, unwrappedSettings);
   await screen.findByTitle('Stage hunk');
   const previous = screen.getByLabelText('Previous version');
   const selection = activeSelection();

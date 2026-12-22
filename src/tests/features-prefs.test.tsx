@@ -79,6 +79,7 @@ it('persists each preference through the backend and refreshes from its event', 
   );
   await user.click(screen.getByRole('radio', { name: 'compact' }));
   await user.click(screen.getByRole('radio', { name: 'unified' }));
+  await user.click(screen.getByLabelText('Word wrap'));
   await user.click(screen.getByLabelText('Search ignored files'));
   await user.click(screen.getByLabelText('Pull on checkout'));
   await user.click(screen.getByLabelText('Zoom'));
@@ -95,6 +96,7 @@ it('persists each preference through the backend and refreshes from its event', 
       theme: 'dark',
       density: 'compact',
       diffMode: 'unified',
+      wordWrap: false,
       searchIgnoredFiles: true,
       pullOnCheckout: true,
       zoom: ZOOMED_PERCENT,

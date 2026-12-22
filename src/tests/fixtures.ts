@@ -91,6 +91,7 @@ export const settings: SettingsResponse = {
   theme: 'light',
   density: 'comfortable',
   diffMode: 'split',
+  wordWrap: true,
   updateCheckInterval: '1d',
   installUpdateOnQuit: true,
   searchIgnoredFiles: false,
@@ -101,6 +102,11 @@ export const settings: SettingsResponse = {
   autoFetchInterval: 'off',
   ai: ai,
   keyStored: false,
+};
+
+export const unwrappedSettings: SettingsResponse = {
+  ...settings,
+  wordWrap: false,
 };
 
 export const generated: GeneratedMessage = {

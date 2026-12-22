@@ -16,7 +16,7 @@ import { useTabs } from '../stores/tabs';
 import { DiffPane } from '../components/diff/DiffPane';
 import { AllChangesPane } from '../components/diff/AllChangesPane';
 import { client } from '../lib/query';
-import type { Diff } from '../lib/types';
+import type { Diff, Settings } from '../lib/types';
 import type { Stack } from '../stores/selection';
 import { calls, clearCalls, count, mockCommand } from './harness';
 import { workers } from './setup';
@@ -149,7 +149,10 @@ export async function waitForQueriesIdle() {
   await waitFor(() => expect(client.isFetching()).toBe(0));
 }
 
-export async function renderStack(kind: Stack = 'commit') {
+export async function renderStack(
+  kind: Stack = 'commit',
+  preferences: Settings = settings,
+) {
   const view = render(
     <QueryProvider>
       <AllChangesPane
@@ -161,7 +164,7 @@ export async function renderStack(kind: Stack = 'commit') {
             : undefined
         }
         status={status}
-        settings={settings}
+        settings={preferences}
         disabled={false}
       />
     </QueryProvider>,
@@ -176,13 +179,14 @@ export async function renderStack(kind: Stack = 'commit') {
 
 export function renderFile(
   selection: Parameters<typeof DiffPane>[0]['selection'],
+  preferences: Settings = settings,
 ) {
   return render(
     <QueryProvider>
       <DiffPane
         repo={repository.id}
         selection={selection}
-        settings={settings}
+        settings={preferences}
         disabled={false}
       />
     </QueryProvider>,

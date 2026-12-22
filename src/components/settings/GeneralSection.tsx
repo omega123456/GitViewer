@@ -7,6 +7,7 @@ import {
   PanelTop,
   RefreshCw,
   Rows3,
+  WrapText,
   ZoomIn,
 } from 'lucide-react';
 import { saveSettings } from '../../lib/settings';
@@ -97,6 +98,17 @@ function DiffsGroup({
           value={settings.diffMode}
           options={['split', 'unified']}
           onChange={(diffMode) => save({ diffMode })}
+        />
+      </SettingCard>
+      <SettingCard
+        icon={<WrapText className={icon} />}
+        title="Word wrap"
+        description="Wrap long lines in every diff and in the editor"
+      >
+        <Toggle
+          label="Word wrap"
+          checked={settings.wordWrap}
+          onChange={(wordWrap) => save({ wordWrap })}
         />
       </SettingCard>
       <SettingCard
