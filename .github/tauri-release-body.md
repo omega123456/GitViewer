@@ -1,4 +1,7 @@
+### Features
+- Long diff lines now wrap by default. The choice is a general setting under General, and the per-file toolbar toggle still overrides it for the current session.
+
 ### Improvements
-- Status stays fast in repositories with many untracked files. Above 5,000 untracked files, large untracked folders show collapsed with a notice in the sidebar. Collapsed folders cannot be staged or opened in the diff.
+- File search keeps its file list current. Stale lists rebuild in the background, and the list refreshes when the new index is ready.
 
 See release assets for the platform installers and updater packages.
