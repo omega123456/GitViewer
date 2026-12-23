@@ -831,6 +831,57 @@ async fn local_remote_fetch_pull_and_push_preserve_dirty_files() {
     branch::delete(repo, "origin/merged").await.unwrap();
 }
 
+async fn commit_on_new_branch_tracking(pair: &RemotePair, branch: &str, upstream: &str) {
+    let root = pair.local_dir.path();
+    command(root, &["checkout", "--track", "-b", branch, upstream]).await;
+    record(
+        &pair.local,
+        Recorded {
+            path: "renamed.txt",
+            body: branch,
+            message: "Renamed branch change",
+        },
+    )
+    .await;
+    pair.local.refresh().await.unwrap();
+}
+
+#[tokio::test]
+async fn push_reaches_an_upstream_with_a_different_name() {
+    let pair = setup_remote_pair().await;
+    let root = pair.local_dir.path();
+    command(root, &["push", "origin", "main:probe"]).await;
+    command(root, &["remote", "set-head", "origin", "main"]).await;
+    commit_on_new_branch_tracking(&pair, "worktree-probe", "origin/probe").await;
+    let pushed = branch::sync(&pair.local, SyncAction::Push, silent())
+        .await
+        .unwrap();
+    assert_eq!(pushed, Some(1));
+    let remote_branches = command(root, &["ls-remote", "--heads", "origin"]).await;
+    let head = command(root, &["rev-parse", "HEAD"]).await;
+    assert!(remote_branches.contains(&format!("{}\trefs/heads/probe", head.trim())));
+    assert!(!remote_branches.contains("worktree-probe"));
+}
+
+#[tokio::test]
+async fn push_never_sends_another_branch_to_the_default_or_a_local_branch() {
+    let pair = setup_remote_pair().await;
+    let root = pair.local_dir.path();
+    let main = command(root, &["rev-parse", "main"]).await;
+    commit_on_new_branch_tracking(&pair, "unknown-default", "origin/main").await;
+    let unknown_default = branch::sync(&pair.local, SyncAction::Push, silent()).await;
+    assert!(unknown_default.is_err());
+    command(root, &["remote", "set-head", "origin", "main"]).await;
+    let known_default = branch::sync(&pair.local, SyncAction::Push, silent()).await;
+    assert!(known_default.is_err());
+    commit_on_new_branch_tracking(&pair, "local-upstream", "main").await;
+    let local_upstream = branch::sync(&pair.local, SyncAction::Push, silent()).await;
+    assert!(local_upstream.is_err());
+    assert_eq!(command(root, &["rev-parse", "main"]).await, main);
+    let remote_main = command(root, &["ls-remote", "origin", "refs/heads/main"]).await;
+    assert!(remote_main.starts_with(main.trim()));
+}
+
 #[tokio::test]
 async fn diverged_pull_detached_push_and_non_local_remotes_are_refused() {
     let pair = setup_remote_pair().await;

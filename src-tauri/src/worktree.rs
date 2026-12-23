@@ -194,7 +194,13 @@ pub async fn add(repo: &Repo, worktree: NewWorktree<'_>) -> Result<String> {
     let mut arguments = vec!["worktree", "add"];
     match mode {
         "detached" => arguments.extend(["--detach", path, reference(base)?]),
-        "new" => arguments.extend(["-b", reference(branch)?, path, reference(base)?]),
+        "new" => arguments.extend([
+            "--no-track",
+            "-b",
+            reference(branch)?,
+            path,
+            reference(base)?,
+        ]),
         _ if remote(&repo.root, reference(branch)?).await? => {
             arguments.extend(["--track", "-b", git::without_remote(branch), path, branch])
         }

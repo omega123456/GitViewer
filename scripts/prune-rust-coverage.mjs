@@ -1,6 +1,5 @@
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { compareDesc } from 'date-fns';
 
 const debugDirectory = path.join(
   'src-tauri',
@@ -10,15 +9,19 @@ const debugDirectory = path.join(
 );
 const dependenciesDirectory = path.join(debugDirectory, 'deps');
 const packageBuildDirectory = path.join(debugDirectory, 'build', 'gitviewer');
+const applicationNames = ['gitviewer', 'gitviewer.exe'];
 const integrationPrefix = 'integration-';
 
-const isCoverageBinary = (name) =>
-  !name.includes('.') ||
-  name.endsWith('.exe') ||
-  /^(lib)?gitviewer_lib\.(dylib|so|dll)$/.test(name);
+const isExecutable = (name) => !name.includes('.') || name.endsWith('.exe');
 
 const isIntegrationBinary = (name) =>
-  name.startsWith(integrationPrefix) && isCoverageBinary(name);
+  name.startsWith(integrationPrefix) && isExecutable(name);
+
+const isPackageBinary = (name) =>
+  applicationNames.includes(name) || isIntegrationBinary(name);
+
+const isLegacyBinary = (name) =>
+  isExecutable(name) || /^(lib)?gitviewer_lib\.(dylib|so|dll)$/.test(name);
 
 const entriesIn = (directory) =>
   existsSync(directory) ? readdirSync(directory, { withFileTypes: true }) : [];
@@ -29,33 +32,22 @@ const binariesIn = (directory, matchesName) =>
     .filter((entry) => matchesName(entry.name))
     .map((entry) => path.join(directory, entry.name));
 
-const packageIntegrationBinaries = () =>
+const packageBinaries = () =>
   entriesIn(packageBuildDirectory)
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) =>
       binariesIn(
         path.join(packageBuildDirectory, entry.name, 'out'),
-        isIntegrationBinary,
+        isPackageBinary,
       ),
     );
 
-const newestTestBinaryAmong = (binaries) =>
-  binaries
-    .filter((candidate) => isIntegrationBinary(path.basename(candidate)))
-    .sort((left, right) =>
-      compareDesc(statSync(left).mtime, statSync(right).mtime),
-    )[0];
+const pruneCoverageBinaries = () => {
+  const legacyBinaries = binariesIn(dependenciesDirectory, isLegacyBinary);
 
-const pruneForeignCoverageBinaries = () => {
-  const legacyBinaries = binariesIn(dependenciesDirectory, isCoverageBinary);
-  const binaries = [...legacyBinaries, ...packageIntegrationBinaries()];
-  const newestTestBinary = newestTestBinaryAmong(binaries);
-
-  for (const candidate of binaries) {
-    if (candidate !== newestTestBinary) {
-      rmSync(candidate, { force: true });
-    }
+  for (const binary of [...legacyBinaries, ...packageBinaries()]) {
+    rmSync(binary, { force: true });
   }
 };
 
-pruneForeignCoverageBinaries();
+pruneCoverageBinaries();

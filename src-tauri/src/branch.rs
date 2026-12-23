@@ -50,6 +50,8 @@ pub struct MergePreview {
     pub conflicts: Vec<String>,
 }
 const DELETE_BATCH: usize = 100;
+const LOCAL_REMOTE: &str = ".";
+const PUSH_FORMAT: &str = "--format=%(push)%00%(upstream:remotename)%00%(upstream:remoteref)";
 const BRANCH_FORMAT: &str = "--format=%(refname)%00%(HEAD)%00%(upstream:short)%00%(worktreepath)%00%(upstream:track)%00%(symref:short)";
 pub async fn list(repo: &Repo) -> Result<Vec<Branch>> {
     let text = git::text(
@@ -330,6 +332,44 @@ async fn publish<F: Fn(&str)>(repo: &Repo, progress: &F) -> Result<()> {
     .accept(&[git::EXIT_SUCCESS])?;
     Ok(())
 }
+struct PushDestination {
+    remote: String,
+    refspec: String,
+}
+async fn differently_named_upstream(
+    repo: &Repo,
+    status: &Status,
+) -> Result<Option<PushDestination>> {
+    let local = format!("refs/heads/{}", status.branch);
+    let record = git::text(&repo.root, &["for-each-ref", PUSH_FORMAT, &local]).await?;
+    let fields: Vec<&str> = record.trim_end().split(git::NUL).collect();
+    let [git_destination, remote, upstream] = fields[..] else {
+        return Ok(None);
+    };
+    let git_can_choose = !git_destination.is_empty();
+    let upstream_is_local = remote == LOCAL_REMOTE;
+    if git_can_choose || upstream_is_local {
+        return Ok(None);
+    }
+    if may_be_default_branch(repo, remote, upstream).await? {
+        return Ok(None);
+    }
+    Ok(Some(PushDestination {
+        remote: remote.into(),
+        refspec: format!("{}:{upstream}", git::HEAD),
+    }))
+}
+async fn may_be_default_branch(repo: &Repo, remote: &str, upstream: &str) -> Result<bool> {
+    let remote_refs = format!("refs/remotes/{remote}/");
+    let remote_head = format!("{remote_refs}HEAD");
+    let target = git::run(&repo.root, &["symbolic-ref", "--quiet", &remote_head], None)
+        .await?
+        .accept(&git::SUCCESS_OR_DIFFERENT)?
+        .text();
+    let default = target.trim().strip_prefix(&remote_refs);
+    let upstream = upstream.strip_prefix("refs/heads/");
+    Ok(default.is_none() || default == upstream)
+}
 async fn push<F: Fn(&str)>(repo: &Repo, status: &Status, progress: &F) -> Result<Option<u32>> {
     require_branch(status)?;
     let tracked = status.upstream.as_deref();
@@ -338,7 +378,12 @@ async fn push<F: Fn(&str)>(repo: &Repo, status: &Status, progress: &F) -> Result
         publish(repo, progress).await?;
         return moved(repo, tracked, before).await;
     }
-    git::stream(&repo.root, &["push", "--progress"], progress)
+    let destination = differently_named_upstream(repo, status).await?;
+    let mut arguments = vec!["push", "--progress"];
+    if let Some(destination) = &destination {
+        arguments.extend([destination.remote.as_str(), destination.refspec.as_str()]);
+    }
+    git::stream(&repo.root, &arguments, progress)
         .await?
         .accept(&[git::EXIT_SUCCESS])?;
     moved(repo, tracked, before).await

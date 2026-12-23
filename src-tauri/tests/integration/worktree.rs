@@ -366,6 +366,32 @@ async fn worktree_add_creates_new_branch_worktree_and_notifies_main() {
 }
 
 #[tokio::test]
+async fn a_new_branch_worktree_based_on_a_remote_branch_pushes_under_its_own_name() {
+    let (_holder, main) = project().await;
+    let app = app();
+    let id = open(&app, &main).await;
+    let remote = tempfile::tempdir().unwrap();
+    command(remote.path(), &["init", "--bare", "--initial-branch=main"]).await;
+    command(
+        &main,
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    )
+    .await;
+    command(&main, &["push", "origin", "main:topic"]).await;
+    let path = sibling(&main, "app-feature");
+    call(
+        &app,
+        "worktree_add",
+        json!({"repo": id, "path": path, "mode": "new", "branch": "feature", "base": "origin/topic"}),
+    )
+    .await;
+    let linked = open(&app, Path::new(&path)).await;
+    call(&app, "sync", json!({"repo": linked, "action": "push"})).await;
+    let upstream = command(&main, &["rev-parse", "--abbrev-ref", "feature@{upstream}"]).await;
+    assert_eq!(upstream.trim(), "origin/feature");
+}
+
+#[tokio::test]
 async fn worktree_add_checks_out_existing_branches_and_refuses_bad_args() {
     let (_holder, main) = project().await;
     let app = app();

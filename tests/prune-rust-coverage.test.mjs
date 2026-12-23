@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +12,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { test } from 'node:test';
 import { fileURLToPath, URL } from 'node:url';
-import { subDays } from 'date-fns';
 
 const pruneScript = fileURLToPath(
   new URL('../scripts/prune-rust-coverage.mjs', import.meta.url),
@@ -30,26 +28,23 @@ const createArtifact = (root, artifactPath) => {
   return artifact;
 };
 
-test('prunes stale integration binaries across both Cargo layouts', (testContext) => {
+test('prunes every coverage binary across both Cargo layouts and keeps dependencies', (testContext) => {
   const root = mkdtempSync(path.join(tmpdir(), 'gitviewer-coverage-'));
   testContext.after(() => rmSync(root, { recursive: true, force: true }));
 
   const legacyTest = createArtifact(root, 'deps/integration-legacy');
-  const staleTest = createArtifact(
+  const packageTest = createArtifact(
     root,
-    'build/gitviewer/stale/out/integration-stale.exe',
-  );
-  const previousDay = subDays(new Date(), 1);
-  utimesSync(legacyTest, previousDay, previousDay);
-  utimesSync(staleTest, previousDay, previousDay);
-
-  const currentTest = createArtifact(
-    root,
-    'build/gitviewer/current/out/integration-current.exe',
+    'build/gitviewer/test/out/integration-test.exe',
   );
   const application = createArtifact(
     root,
     'build/gitviewer/app/out/gitviewer.exe',
+  );
+  const dependency = createArtifact(root, 'deps/libserde.rlib');
+  const objectFile = createArtifact(
+    root,
+    'build/gitviewer/test/out/integration-test.unit.rcgu.o',
   );
   const buildScript = createArtifact(
     root,
@@ -59,8 +54,9 @@ test('prunes stale integration binaries across both Cargo layouts', (testContext
   execFileSync(process.execPath, [pruneScript], { cwd: root });
 
   assert.equal(existsSync(legacyTest), false);
-  assert.equal(existsSync(staleTest), false);
-  assert.equal(existsSync(currentTest), true);
-  assert.equal(existsSync(application), true);
+  assert.equal(existsSync(packageTest), false);
+  assert.equal(existsSync(application), false);
+  assert.equal(existsSync(dependency), true);
+  assert.equal(existsSync(objectFile), true);
   assert.equal(existsSync(buildScript), true);
 });
