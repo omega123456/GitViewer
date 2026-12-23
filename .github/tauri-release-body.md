@@ -1,4 +1,5 @@
-### Features
-- Compare branches with a searchable picker for local and remote branches. Typed references now require explicit confirmation.
+### Fixes
+- Pushing a branch whose local name differs from its tracked remote branch now updates the correct remote branch.
+- Creating a new branch in a worktree no longer inherits tracking from the remote branch it was cut from.
 
 See release assets for the platform installers and updater packages.
